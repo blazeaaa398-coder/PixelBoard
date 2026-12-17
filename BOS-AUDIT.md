@@ -57,3 +57,17 @@ not hidden telemetry; do not use them for private text.
 
 Honest limits: blur depends on ColorOS 17 cross-window blur support;
 battery saver may disable it. Not device-tested by BOS.
+
+## 1.4.6 Frosted Glass device fix (2026-12-17)
+Device report: Frosted Glass enabled, blur strength 80, custom
+transparency 79%, panel stayed fully opaque over Telegram. Root cause:
+the in-tree exemption used direct reflection on dalvik.system.VMRuntime,
+which hidden-API enforcement itself blocks on modern Android, so the
+exemption never landed and every blur reflection failed silently into
+stock rendering. Fix: resolve VMRuntime through meta-reflection
+(Class.forName / Class.getDeclaredMethod), same narrow
+Landroid/view/ + Landroid/graphics/ prefixes, and verify the exemption
+by resolving View.getViewRootImpl before caching success. Second fix:
+when compositor blur is unavailable but the user set custom
+transparency, keep opacity-only glass instead of restoring the opaque
+stock panel. No new network/clipboard/identifier code.

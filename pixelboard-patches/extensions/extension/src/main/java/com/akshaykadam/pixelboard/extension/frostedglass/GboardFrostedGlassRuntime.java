@@ -541,6 +541,17 @@ public final class GboardFrostedGlassRuntime {
             if (!canUseBackgroundBlur(context)
                     || state.localBlurDrawable != null || state.localRenderNode != null
                     || !isBoundedSurface(window) || !canUseWindowShape(window, root, shape, state.location)) {
+                // BOS: compositor blur unavailable (OEM cross-window blur off
+                // or reflection blocked) must not silently restore the opaque
+                // stock panel when the user asked for transparency. Keep the
+                // opacity-only glass: translucent surfaces/keys over the app,
+                // restored by disable() on hide like every other effect.
+                if (customOpacity >= 0 || state.customKeyOpacity >= 0) {
+                    applyThemeOpacity(decor, root, customOpacity, state);
+                    state.applied = true;
+                    state.ready = true;
+                    return;
+                }
                 disable(window);
                 return;
             }
@@ -1810,12 +1821,30 @@ public final class GboardFrostedGlassRuntime {
             // BOS: no third-party HiddenApiBypass library in a keyboard.
             // Narrow in-tree exemption for the blur reflection targets only
             // (android.view View/ViewRootImpl/BackgroundBlurDrawable and
-            // android.graphics RenderNode). Failure keeps stock rendering.
-            Class<?> vmRuntime = Class.forName("dalvik.system.VMRuntime");
-            Object runtime = vmRuntime.getDeclaredMethod("getRuntime").invoke(null);
-            vmRuntime.getDeclaredMethod("setHiddenApiExemptions", String[].class)
-                    .invoke(runtime, (Object) new String[] {
-                            "Landroid/view/", "Landroid/graphics/"});
+            // android.graphics RenderNode). Direct reflection on VMRuntime is
+            // itself blocked by hidden-API enforcement on modern Android
+            // (device-verified failure: exemption never landed, blur silently
+            // fell back to stock), so resolve it through meta-reflection:
+            // the reflective lookups are performed by Class.forName /
+            // Class.getDeclaredMethod in the boot classpath, which the
+            // enforcement does not block. Same technique as the upstream
+            // library, kept narrow instead of exempting everything.
+            java.lang.reflect.Method forName = Class.class.getDeclaredMethod(
+                    "forName", String.class);
+            java.lang.reflect.Method getDeclaredMethod = Class.class.getDeclaredMethod(
+                    "getDeclaredMethod", String.class, Class[].class);
+            Class<?> vmRuntime = (Class<?>) forName.invoke(null, "dalvik.system.VMRuntime");
+            java.lang.reflect.Method getRuntime = (java.lang.reflect.Method)
+                    getDeclaredMethod.invoke(vmRuntime, "getRuntime", null);
+            java.lang.reflect.Method setExemptions = (java.lang.reflect.Method)
+                    getDeclaredMethod.invoke(vmRuntime, "setHiddenApiExemptions",
+                            new Class[] {String[].class});
+            Object runtime = getRuntime.invoke(null);
+            setExemptions.invoke(runtime, (Object) new String[] {
+                    "Landroid/view/", "Landroid/graphics/"});
+            // Prove the exemption landed; otherwise keep retrying next show
+            // instead of caching a silent failure for the process lifetime.
+            View.class.getDeclaredMethod("getViewRootImpl");
             HIDDEN_API_READY.set(true);
             Log.i(TAG, "hidden API access enabled");
         } catch (Throwable failure) {
