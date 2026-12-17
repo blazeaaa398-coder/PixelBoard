@@ -14,7 +14,7 @@ public final class GboardAdvancedVoiceSettings {
             "pref_advanced_voice_backend";
     public static final String BACKEND_ADVANCED = "advanced";
     public static final String BACKEND_RAMBLER = "rambler";
-    public static final boolean DEFAULT_ENABLED = true;
+    public static final boolean DEFAULT_ENABLED = false; // BOS privacy: opt-in only
     public static final String DEFAULT_BACKEND = BACKEND_ADVANCED;
 
     private GboardAdvancedVoiceSettings() {
@@ -32,7 +32,7 @@ public final class GboardAdvancedVoiceSettings {
         boolean changed = false;
         if (!preferences.contains(PREF_KEY_ENABLED)
                 || !preferences.getBoolean("pref_defaults_migrated_v3", false)) {
-            editor.putBoolean(PREF_KEY_ENABLED, true);
+            editor.putBoolean(PREF_KEY_ENABLED, DEFAULT_ENABLED);
             editor.putBoolean("pref_defaults_migrated_v3", true);
             changed = true;
         }

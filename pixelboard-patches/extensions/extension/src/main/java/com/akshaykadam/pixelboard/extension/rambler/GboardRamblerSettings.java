@@ -34,7 +34,7 @@ public final class GboardRamblerSettings {
 
     public static final boolean DEFAULT_INDIC_NATIVE_SCRIPT = true;
     public static final boolean DEFAULT_VERBATIM_MODE = false;
-    public static final boolean DEFAULT_RAMBLER_ENABLED = true;
+    public static final boolean DEFAULT_RAMBLER_ENABLED = false; // BOS privacy: opt-in only
 
     public static final String STRICT_VERBATIM_INSTRUCTION =
             "Transcribe strictly verbatim word-for-word as spoken. "

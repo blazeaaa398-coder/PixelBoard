@@ -59,7 +59,7 @@ val gboardAdvancedVoiceTypingPatch = gboardPublicResourcePatch(
     featureId = "advanced_voice_typing",
     name = "Advanced Voice Typing",
     description = "Enable Advanced Voice Typing with automatic punctuation and rambler mode.",
-    default = true,
+    default = false, // BOS privacy: voice goes to Google, opt-in only
 ) {
     compatibleWith(COMPATIBILITY_GBOARD)
 
@@ -73,7 +73,7 @@ val gboardAiWritingToolsPatch = gboardPublicResourcePatch(
     featureId = "ai_writing_tools",
     name = "AI Writing Tools",
     description = "Enable AI writing tools with support for all languages.",
-    default = true
+    default = false // BOS privacy: text goes to Google, opt-in only
 ) {
     compatibleWith(COMPATIBILITY_GBOARD)
 
@@ -94,7 +94,7 @@ val gboardSignatureBypassPatch = gboardPublicResourcePatch(
     featureId = "add_gboard_signature_bypass",
     name = "Add Gboard Signature Bypass",
     description = "Bypass Gboard signature whitelist checks and force them to pass.",
-    default = true
+    default = false // BOS privacy: signature-trust bypass, opt-in only
 ) {
     compatibleWith(COMPATIBILITY_GBOARD_SIGNATURE_BYPASS)
 

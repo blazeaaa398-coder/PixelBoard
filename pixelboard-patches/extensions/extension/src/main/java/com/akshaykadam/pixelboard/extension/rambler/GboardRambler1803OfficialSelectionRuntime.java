@@ -96,12 +96,9 @@ public final class GboardRambler1803OfficialSelectionRuntime {
                     officialRamblerSelected = Boolean.valueOf(val);
                     return officialRamblerSelected;
                 } else {
-                    try {
-                        prefs.edit().putBoolean("enable_jetson", true).apply();
-                    } catch (Throwable ignored) {
-                    }
-                    officialRamblerSelected = Boolean.TRUE;
-                    return Boolean.TRUE;
+                    // BOS privacy: unset means off; never write consent/selection on read.
+                    officialRamblerSelected = Boolean.FALSE;
+                    return Boolean.FALSE;
                 }
             }
 
@@ -159,8 +156,8 @@ public final class GboardRambler1803OfficialSelectionRuntime {
             } catch (Throwable ignored) {
             }
 
-            officialRamblerSelected = Boolean.TRUE;
-            return Boolean.TRUE;
+            officialRamblerSelected = Boolean.FALSE;
+            return Boolean.FALSE;
         } catch (Throwable ignored) {
             // Application or the exact formal selector may not be ready yet.
         }

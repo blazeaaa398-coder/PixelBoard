@@ -1,7 +1,7 @@
 {
-  "version": "1.4.2",
+  "version": "1.4.3",
   "created_at": "2026-12-17T08:17:38",
-  "description": "### PixelBoard Patches (v1.4.2)\n\n- Enabled the native expandable emoji search and category bar.\n- Added inverted top corners with a softer shadow and a clean toolbar-menu transition and improved translucent custom themes.\n- Added a clipboard preview and insert action to keyboard translation.\n- Fixed the launcher icon fallback when App icon is off and preserved the clipboard setting across keyboard restarts.\n- Improved Rambler dictation handling around existing text.\n- Fixed startup verification for the rotated release signing key.",
-  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.4.2/patches-1.4.2.mpp",
+  "description": "BOS fork v1.4.3: AI Writing Tools, Advanced Voice Typing and Signature Bypass patches default off; in-app AI/voice settings default off; forged consent writing removed; clipboard retention back to 1 hour; manual updater points to BOS fork with no APK install flow.",
+  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.4.3/patches-1.4.3.mpp",
   "signature_download_url": ""
 }

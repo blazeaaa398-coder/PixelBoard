@@ -2,13 +2,13 @@
     {
         "patches": {
             "Advanced Voice Typing": {
-                "enabled": true
+                "enabled": false
             },
             "AI Writing Tools": {
-                "enabled": true
+                "enabled": false
             },
             "Add Gboard Signature Bypass": {
-                "enabled": true
+                "enabled": false
             },
             "Package Rename": {
                 "enabled": true,

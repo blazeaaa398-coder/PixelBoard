@@ -84,7 +84,7 @@ class GboardClipboardRecentLimitPatchSourceTest {
             "extensions/extension/src/main/java/com/akshaykadam/pixelboard/extension/" +
                 "clipboard/GboardClipboardHistorySettings.java",
         )
-        assertTrue(extensionSettings.contains("DEFAULT_DURATION = DURATION_24_HOURS;"))
+        assertTrue(extensionSettings.contains("DEFAULT_DURATION = DURATION_1_HOUR;"))
     }
 
     @Test

@@ -59,9 +59,9 @@ public final class GboardRambler1803OfficialSelectionRuntimeTest {
     }
 
     @Test
-    public void unconfiguredSelectionDefaultsToTrue() {
+    public void unconfiguredSelectionDefaultsToFalse() {
         GboardRambler1803OfficialSelectionRuntime.resetForTests();
-        Assert.assertTrue(
+        Assert.assertFalse(
                 GboardRambler1803OfficialSelectionRuntime.shouldEnableAgenticDictation());
     }
 }

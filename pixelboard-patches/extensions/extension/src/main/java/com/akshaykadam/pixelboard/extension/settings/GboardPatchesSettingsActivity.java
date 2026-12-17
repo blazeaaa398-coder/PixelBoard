@@ -3123,8 +3123,8 @@ public final class GboardPatchesSettingsActivity extends Activity
             GboardAiWritingToolsSettings.ensureDefaults(writingPrefs);
             if (!writingPrefs.getBoolean("pref_defaults_migrated_v4", false)) {
                 writingPrefs.edit()
-                        .putBoolean(GboardAiWritingToolsSettings.PREF_KEY_ENABLED, true)
-                        .putBoolean(GboardAiWritingToolsSettings.PREF_KEY_ALL_KEYBOARDS, true)
+                        .putBoolean(GboardAiWritingToolsSettings.PREF_KEY_ENABLED, false)
+                        .putBoolean(GboardAiWritingToolsSettings.PREF_KEY_ALL_KEYBOARDS, false)
                         .putBoolean("pref_defaults_migrated_v4", true)
                         .apply();
             }
@@ -3132,7 +3132,7 @@ public final class GboardPatchesSettingsActivity extends Activity
         if (voicePrefs != null) {
             if (!voicePrefs.getBoolean("pref_defaults_migrated_v4", false)) {
                 voicePrefs.edit()
-                        .putBoolean(GboardAdvancedVoiceSettings.PREF_KEY_ENABLED, true)
+                        .putBoolean(GboardAdvancedVoiceSettings.PREF_KEY_ENABLED, false)
                         .putBoolean("pref_defaults_migrated_v4", true)
                         .apply();
             }

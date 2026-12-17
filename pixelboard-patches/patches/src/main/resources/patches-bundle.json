@@ -1,7 +1,7 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.3",
   "created_at": "2026-12-07T09:13:00",
-  "description": "### PixelBoard Patches (v1.4.0)\n\n- Fixed Rambler/voice dictation preserving pre-existing text and diacritics (e.g. WhatsApp, Vietnamese)\n- Matched expressive toolbar, voice, and clipboard UI colors to the active keyboard theme instead of phone system colors\n- Removed extra key press and panel bounce animations and fixed rounded header top/side spacing and non-English candidate bar height\n- Restored frequently used emojis, unlimited undo history, and unlimited Google Translate input length\n- Includes full extension DEX and Morphe Manager optional signing compatibility",
-  "download_url": "https://raw.githubusercontent.com/Akshayykadam/PixelBoard/main/patches/PixelBoard.mpp",
+  "description": "BOS fork v1.4.3: AI Writing Tools, Advanced Voice Typing and Signature Bypass patches default off; in-app AI/voice settings default off; forged consent writing removed; clipboard retention back to 1 hour; manual updater points to BOS fork with no APK install flow.",
+  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.4.3/patches-1.4.3.mpp",
   "signature_download_url": ""
 }

@@ -12,11 +12,9 @@ import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 
-// The retention slider shows 24 hours until one is chosen, but Gboard falls back to "1" hour
-// when it reads the unset clipboard_history_retention preference. Make that fallback the
-// 24 hours PixelBoard shows and advertises.
+// BOS privacy: retention stays at Gboard's stock 1 hour until the user chooses otherwise.
 private const val STOCK_DEFAULT_RETENTION_HOURS = "1"
-private const val DEFAULT_RETENTION_HOURS = "24"
+private const val DEFAULT_RETENTION_HOURS = "1"
 private const val CLIPBOARD_HISTORY_RETENTION_KEY = 0x7f140914 // "clipboard_history_retention" (18.5.3)
 private const val CLIPBOARD_HISTORY_RETENTION_KEY_1863 = 0x7f1408fb // "clipboard_history_retention" (18.6.3)
 private val CLIPBOARD_HISTORY_RETENTION_KEYS = setOf(
@@ -52,7 +50,7 @@ private val CLIPBOARD_RETENTION_GETTERS = listOf(
 )
 
 internal val gboardClipboardDefaultRetentionPatch = bytecodePatch(
-    description = "Keep unpinned clipboard clips for 24 hours until another retention is chosen.",
+    description = "Keep unpinned clipboard clips for 1 hour until another retention is chosen.",
 ) {
     compatibleWith(COMPATIBILITY_GBOARD)
 

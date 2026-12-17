@@ -48,9 +48,9 @@ public final class PixelBoardUpdateManager {
     private static final String TAG = "PixelBoardUpdate";
 
     public static final String GITHUB_REPO_API =
-            "https://api.github.com/repos/Akshayykadam/PixelBoard/releases/latest";
+            "https://api.github.com/repos/blazeaaa398-coder/PixelBoard/releases/latest";
     public static final String GITHUB_REPO_RELEASES_WEB =
-            "https://github.com/Akshayykadam/PixelBoard/releases";
+            "https://github.com/blazeaaa398-coder/PixelBoard/releases";
 
     private static final String PREF_NAME = "pixelboard_updates";
     private static final String PREF_KEY_AUTO_CHECK = "auto_check_updates";
@@ -341,64 +341,10 @@ public final class PixelBoardUpdateManager {
      * Downloads the release APK using Android DownloadManager and initiates package installation on completion.
      */
     public void downloadAndInstall(Activity activity, ReleaseInfo releaseInfo, Runnable onStateChanged) {
-        if (activity == null || releaseInfo == null) {
-            return;
-        }
-        if (!releaseInfo.hasApkAsset()) {
-            openReleasePage(activity, releaseInfo.getHtmlUrl());
-            return;
-        }
-
-        DownloadManager downloadManager = (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
-        if (downloadManager == null) {
-            openReleasePage(activity, releaseInfo.getApkDownloadUrl());
-            return;
-        }
-
-        try {
-            Uri downloadUri = Uri.parse(releaseInfo.getApkDownloadUrl());
-            DownloadManager.Request request = new DownloadManager.Request(downloadUri);
-            request.setTitle(GboardSettingsText.format(
-                    activity, R.string.gboard_patches_update_notif_title, releaseInfo.getVersion()));
-            request.setDescription(GboardSettingsText.get(
-                    activity, R.string.gboard_patches_update_notif_desc));
-            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, releaseInfo.getApkFileName());
-            request.setMimeType("application/vnd.android.package-archive");
-
-            long downloadId = downloadManager.enqueue(request);
-
-            SharedPreferences prefs = preferences(activity);
-            if (prefs != null) {
-                prefs.edit().putLong(PREF_KEY_ACTIVE_DOWNLOAD_ID, downloadId).apply();
-            }
-
-            currentStatus = Status.DOWNLOADING;
-            downloadProgressPercent = 0;
-            downloadedBytes = 0L;
-            totalBytes = releaseInfo.getApkSizeBytes();
-            Toast.makeText(
-                    activity,
-                    GboardSettingsText.format(
-                            activity, R.string.gboard_patches_update_toast_downloading, releaseInfo.getVersion()),
-                    Toast.LENGTH_SHORT).show();
-            if (onStateChanged != null) {
-                onStateChanged.run();
-            }
-
-            Context appContext = activity.getApplicationContext();
-            registerDownloadReceiver(appContext, downloadId, onStateChanged);
-            startProgressPolling(appContext, downloadManager, downloadId, onStateChanged);
-
-        } catch (Throwable throwable) {
-            Log.w(TAG, "Failed to enqueue APK download", throwable);
-            Toast.makeText(
-                    activity,
-                    GboardSettingsText.format(
-                            activity, R.string.gboard_patches_update_toast_download_failed,
-                            throwable.getMessage()),
-                    Toast.LENGTH_LONG).show();
-            openReleasePage(activity, releaseInfo.getApkDownloadUrl());
+        // BOS privacy/security: no in-app APK download/install flow. The BOS fork
+        // publishes patch bundles only; open its release page for manual update.
+        if (activity != null) {
+            openReleasePage(activity, releaseInfo != null ? releaseInfo.getHtmlUrl() : null);
         }
     }
 
@@ -600,7 +546,9 @@ public final class PixelBoardUpdateManager {
         if (context == null) {
             return;
         }
-        String targetUrl = (url != null && !url.isEmpty()) ? url : GITHUB_REPO_RELEASES_WEB;
+        String targetUrl = (url != null
+                && url.startsWith("https://github.com/blazeaaa398-coder/PixelBoard/"))
+                ? url : GITHUB_REPO_RELEASES_WEB;
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl));
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

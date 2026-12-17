@@ -1112,22 +1112,6 @@ public final class GboardAiWritingToolsRuntime {
                 if (editor == null) editor = prefs.edit();
                 editor.putBoolean(PREF_KEY_ENABLE_ENTITY_EXTRACTION, false);
             }
-            if (!prefs.contains(PREF_KEY_JARVIS_CONSENT_HISTORY)) {
-                if (editor == null) editor = prefs.edit();
-                editor.putString(PREF_KEY_JARVIS_CONSENT_HISTORY, "Granted (Form)");
-            }
-            if (!prefs.contains(PREF_KEY_WRITING_TOOLS_OPT_IN)) {
-                if (editor == null) editor = prefs.edit();
-                editor.putBoolean(PREF_KEY_WRITING_TOOLS_OPT_IN, true);
-            }
-            if (!prefs.contains(PREF_KEY_WRITING_TOOLS_SCREEN_CONTEXT_OPT_IN)) {
-                if (editor == null) editor = prefs.edit();
-                editor.putBoolean(PREF_KEY_WRITING_TOOLS_SCREEN_CONTEXT_OPT_IN, true);
-            }
-            if (!prefs.contains(PREF_KEY_WRITING_TOOLS_SCREEN_CONTEXT_OPT_IN_V1)) {
-                if (editor == null) editor = prefs.edit();
-                editor.putBoolean(PREF_KEY_WRITING_TOOLS_SCREEN_CONTEXT_OPT_IN_V1, true);
-            }
             if (!prefs.contains(PREF_KEY_WRITING_TOOLS_ENABLE_PI_OVERRIDE)
                     || !prefs.getBoolean(PREF_KEY_WRITING_TOOLS_ENABLE_PI_OVERRIDE, true)) {
                 if (editor == null) editor = prefs.edit();

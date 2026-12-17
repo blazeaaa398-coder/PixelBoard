@@ -1,10 +1,10 @@
 {
-  "version": "1.4.2",
+  "version": "1.4.3",
   "patches": [
     {
       "name": "AI Writing Tools",
       "description": "Enable AI writing tools with support for all languages.",
-      "use": true,
+      "use": false,
       "dependencies": [],
       "compatiblePackages": {
         "com.google.android.inputmethod.latin": [
@@ -23,7 +23,7 @@
     {
       "name": "Add Gboard Signature Bypass",
       "description": "Bypass Gboard signature whitelist checks and force them to pass.",
-      "use": true,
+      "use": false,
       "dependencies": [],
       "compatiblePackages": {
         "com.google.android.inputmethod.latin": [
@@ -40,7 +40,7 @@
     {
       "name": "Advanced Voice Typing",
       "description": "Enable Advanced Voice Typing with automatic punctuation and rambler mode.",
-      "use": true,
+      "use": false,
       "dependencies": [],
       "compatiblePackages": {
         "com.google.android.inputmethod.latin": [
