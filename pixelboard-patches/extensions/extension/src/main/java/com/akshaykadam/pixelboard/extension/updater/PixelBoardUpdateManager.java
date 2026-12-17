@@ -171,7 +171,7 @@ public final class PixelBoardUpdateManager {
 
     public static boolean isAutoCheckEnabled(Context context) {
         SharedPreferences prefs = preferences(context);
-        return prefs == null || prefs.getBoolean(PREF_KEY_AUTO_CHECK, true);
+        return prefs != null && prefs.getBoolean(PREF_KEY_AUTO_CHECK, false); // BOS fork: no auto update check by default
     }
 
     public static void setAutoCheckEnabled(Context context, boolean enabled) {
