@@ -189,14 +189,18 @@ public final class GboardSeamlessNavBarRuntime {
 
     /**
      * Bottom color of the frosted board gradient (TelegramGlassChrome):
-     * deep blue-grey in dark, grey-blue in light. The nav strip takes this
+     * deep blue-grey in dark, matte white-grey in light. The nav strip takes this
      * color at the panel alpha so no separate white band shows under the keys.
      * Local rendering only.
      */
     private static int boardStripColor(Window window, int alpha) {
         boolean dark = (window.getContext().getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        return dark ? Color.argb(alpha, 26, 38, 52) : Color.argb(alpha, 216, 226, 235);
+        // Matte-dense like the board itself, so the strip never shows
+        // as a separate translucent/white band under the keys.
+        int matteAlpha = Math.max(alpha, dark ? 205 : 225);
+        return dark ? Color.argb(matteAlpha, 26, 38, 52)
+                : Color.argb(matteAlpha, 224, 232, 240);
     }
 
     private static int stockNav(State state) throws ReflectiveOperationException {
