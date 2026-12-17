@@ -25,6 +25,21 @@ public final class GboardPatchesSettingsActivitySourceTest {
     }
 
     @Test
+    public void rootScreenSurfacesFrostedGlassAndRoundedPanelFeatures()
+            throws Exception {
+        String source = readSource(
+                "src/main/java/com/akshaykadam/pixelboard/extension/settings/"
+                        + "GboardPatchesSettingsActivity.java");
+        String rootScreen = extractMethod(source, "private GboardPatchesSettingsContract.Screen buildRootScreen()");
+
+        // Regression guard (2026-12-17 video): registered Frosted Glass /
+        // Rounded features must be reachable from Advanced settings.
+        Assert.assertTrue(rootScreen.contains("GboardFrostedGlassSettingsFeature"));
+        Assert.assertTrue(rootScreen.contains("GboardRoundedKeyboardSettingsFeature"));
+        Assert.assertTrue(rootScreen.contains("feature.openRootEntry(this)"));
+    }
+
+    @Test
     public void contractAndActivitySupportVideoPreviewMedia() throws Exception {
         String contractSource = readSource(
                 "src/main/java/com/akshaykadam/pixelboard/extension/settings/"

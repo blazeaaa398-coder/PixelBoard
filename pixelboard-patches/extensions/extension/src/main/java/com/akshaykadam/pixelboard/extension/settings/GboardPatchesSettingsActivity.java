@@ -3259,6 +3259,26 @@ public final class GboardPatchesSettingsActivity extends Activity
                     }
                 }));
 
+        // BOS fix: Frosted Glass / Rounded Keyboard Panel are registered
+        // features, but this hardcoded root screen never rendered the
+        // feature list, so their settings entries were unreachable even
+        // when the patches were selected (video evidence 2026-12-17,
+        // PixelBoard 1.4.4: Advanced settings ended at Frequently used
+        // emojis). Surface them as navigation rows in UI & Keyboard.
+        if (features != null) {
+            for (GboardPatchesSettingsContract.Feature feature : features) {
+                String featureClass = feature.getClass().getName();
+                if (featureClass.endsWith(".GboardFrostedGlassSettingsFeature")
+                        || featureClass.endsWith(".GboardRoundedKeyboardSettingsFeature")) {
+                    uiRows.add(new GboardPatchesSettingsContract.NavigationRow(
+                            feature.getEntryTitle(),
+                            feature.getEntrySummary(),
+                            true,
+                            () -> feature.openRootEntry(this)));
+                }
+            }
+        }
+
         List<GboardPatchesSettingsContract.Section> sections =
                 new ArrayList<GboardPatchesSettingsContract.Section>();
         sections.add(new GboardPatchesSettingsContract.Section(

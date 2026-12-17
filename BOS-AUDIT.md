@@ -6,6 +6,17 @@
   the feature itself, not hidden telemetry. Do not use them for private text.
 - 1.4.2 diff audit found no new network addresses, analytics or permissions.
 
+## 1.4.5 — Frosted Glass settings entry fix (2026-12-17)
+
+Device video on 1.4.4 showed Advanced settings ending at Frequently used
+emojis with no Frosted Glass / Rounded Keyboard Panel entry, even with the
+patches selected. Root cause: buildRootScreen() in
+GboardPatchesSettingsActivity hardcoded Writing Tools / Rambler & Voice /
+UI & Keyboard rows and never rendered the registered feature list, so the
+two glass features were unreachable. Fix surfaces both as navigation rows
+in UI & Keyboard when their feature markers are present. No network,
+clipboard, identifier or permission change.
+
 ## 1.4.4 — Frosted Glass + Rounded Keyboard Panel (2026-12-17)
 
 Ported from jasonwu1994/Gboard-patches (GPL-3.0, same Gboard

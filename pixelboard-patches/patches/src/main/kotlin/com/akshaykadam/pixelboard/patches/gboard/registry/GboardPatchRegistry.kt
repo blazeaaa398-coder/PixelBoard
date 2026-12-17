@@ -163,7 +163,7 @@ val gboardFrostedGlassPatch = gboardPublicResourcePatch(
     featureId = "frosted_glass",
     name = "Frosted Glass",
     description = "Add live background blur and custom-theme opacity to the keyboard. " +
-        "Settings are in the BOS patches menu inside Gboard; enable live blur there after patching.",
+        "After patching: keyboard gear icon, scroll down, Advanced settings, Frosted Glass, enable live blur there.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_GBOARD_1883)
@@ -179,7 +179,7 @@ val gboardRoundedKeyboardPanelPatch = gboardPublicResourcePatch(
     featureId = "rounded_keyboard_panel",
     name = "Rounded Keyboard Panel",
     description = "Customize which corners of the keyboard panel are rounded, and set the " +
-        "top and bottom radii separately. Settings are in the BOS patches menu inside Gboard.",
+        "top and bottom radii separately. After patching: keyboard gear icon, scroll down, Advanced settings, Rounded Keyboard Panel.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_GBOARD_1883)
