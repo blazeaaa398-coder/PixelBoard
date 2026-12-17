@@ -114,3 +114,11 @@ sheen/top band restored, rim thinned 1.5dp -> 0.8dp, bevel 1dp -> 0.6dp,
 top radius 22dp -> 14dp. Key transparency default back to 20%.
 Local rendering only, no new network/clipboard/identifier code, no new
 permissions. Not device-tested by BOS yet.
+
+## 1.5.1 Telegram bar board style (2026-12-17)
+User asked for the board like Telegram's floating tab bar (dark and light
+screenshots) instead of the ColorOS tile. Chrome renamed TelegramGlassChrome:
+tinted frosted fill (deep blue-grey gradient in dark theme, milky white in
+light, chosen by system night mode), soft top sheen, thinner/softer rim,
+26dp pill-like top radius, bottom depth. Keys remain flat stock, untouched.
+Local rendering only; no new network/clipboard/identifier code or permissions.
