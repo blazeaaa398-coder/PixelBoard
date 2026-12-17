@@ -1,7 +1,7 @@
 {
-  "version": "1.4.5",
-  "created_at": "2026-12-17T20:33:49Z",
-  "description": "BOS fork v1.4.5: Frosted Glass + Rounded Keyboard Panel settings entries now reachable in Advanced settings (1.4.4 root screen never rendered registered features); glass local only, default off; AI Writing Tools, Advanced Voice Typing and Signature Bypass default off; manual updater only, auto check off.",
-  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.4.5/patches-1.4.5.mpp",
+  "version": "1.4.6",
+  "created_at": "2026-12-17T21:08:38",
+  "description": "BOS fork v1.4.6: Frosted Glass blur fix (meta-reflection hidden-API exemption; opacity-only fallback), Advanced settings glass rows (1.4.5), AI/Voice/Signature Bypass default off, forged consent removed.",
+  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.4.6/patches-1.4.6.mpp",
   "signature_download_url": ""
 }
