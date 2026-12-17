@@ -14,7 +14,7 @@ class GboardPublishedPatchCatalogContractTest {
         val registrations = GboardPublishedPatchCatalog.publishedRegistrations
 
         assertTrue(registrations.isNotEmpty())
-        assertEquals(4, registrations.size)
+        assertEquals(6, registrations.size)
         assertEquals(registrations.size, registrations.map { patch -> patch.name }.distinct().size)
         assertSame(
             gboardAdvancedVoiceTypingPatch,
@@ -31,6 +31,14 @@ class GboardPublishedPatchCatalogContractTest {
         assertSame(
             gboardPackageRenamePatch,
             registrations.single { patch -> patch.name == "Package Rename" },
+        )
+        assertSame(
+            gboardFrostedGlassPatch,
+            registrations.single { patch -> patch.name == "Frosted Glass" },
+        )
+        assertSame(
+            gboardRoundedKeyboardPanelPatch,
+            registrations.single { patch -> patch.name == "Rounded Keyboard Panel" },
         )
     }
 
@@ -51,6 +59,17 @@ class GboardPublishedPatchCatalogContractTest {
             patch.get("name").asString == "AI Writing Tools"
         }
         assertFalse(aiWriting.get("use").asBoolean) // BOS privacy: default off
+        // BOS: glass patches default off and 18.8.3-only.
+        listOf("Frosted Glass", "Rounded Keyboard Panel").forEach { name ->
+            val patch = patches.single { it.get("name").asString == name }
+            assertFalse(patch.get("use").asBoolean)
+            assertEquals(
+                listOf("18.8.3.1022711984-release-arm64-v8a"),
+                patch.getAsJsonObject("compatiblePackages")
+                    .getAsJsonArray("com.google.android.inputmethod.latin")
+                    .map { version -> version.asString },
+            )
+        }
         assertEquals(
             listOf(
                 "18.0.3.954559732-release-arm64-v8a",

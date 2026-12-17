@@ -59,6 +59,39 @@ public final class GboardPatchesSettings {
     }
 
     /**
+     * Runtime lookup: returns null instead of throwing when settings are
+     * unavailable, so runtime features keep stock behavior. Preferences live
+     * in device-protected storage (see preferences()), so they are readable
+     * before first unlock; no credential-protected data is touched.
+     */
+    public static SharedPreferences preferencesOrNull(Context context) {
+        if (context == null) {
+            return null;
+        }
+        try {
+            return preferences(context);
+        } catch (Throwable unavailable) {
+            return null;
+        }
+    }
+
+    public static boolean isUserUnlocked(Context context) {
+        if (context == null) {
+            return false;
+        }
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) {
+            return true;
+        }
+        try {
+            android.os.UserManager userManager =
+                    context.getSystemService(android.os.UserManager.class);
+            return userManager == null || userManager.isUserUnlocked();
+        } catch (Throwable unavailable) {
+            return false;
+        }
+    }
+
+    /**
      * Best-effort lookup of the running application {@link Context} for runtime hooks
      * that do not receive a {@link Context} argument.
      */

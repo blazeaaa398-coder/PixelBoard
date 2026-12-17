@@ -5,3 +5,44 @@
 - Rambler and AI writing tools send voice/text to Google by design. That is
   the feature itself, not hidden telemetry. Do not use them for private text.
 - 1.4.2 diff audit found no new network addresses, analytics or permissions.
+
+## 1.4.4 — Frosted Glass + Rounded Keyboard Panel (2026-12-17)
+
+Ported from jasonwu1994/Gboard-patches (GPL-3.0, same Gboard
+18.8.3.1022711984-release-arm64-v8a base): Frosted Glass (incl. seamless
+navigation-bar strip) and Rounded Keyboard Panel only. No other feature
+from that repo was taken (no GLYPHCHEMY, clipboard, FTP, web clipboard,
+backup/restore, custom symbols/themes, etc.).
+
+Audit of all ported code (12 extension files, 4 patch files, 1 shared
+bytecode helper, settings-framework additions): local rendering and local
+SharedPreferences only. No network, no clipboard access, no device/ad
+identifiers, no token access, no dynamic code loading, no
+Runtime.exec/loadLibrary/DexClassLoader, no analytics. Reflection is
+limited to Android blur APIs (View/ViewRootImpl/BackgroundBlurDrawable,
+RenderNode, WindowManager.LayoutParams blur fields, Xiaomi Mi blur flags)
+and the app's own context/preferences lookup. Log lines contain only
+geometry/state, never typed text.
+
+Privacy changes vs upstream:
+- FAQ GitHub-issue links and rows stripped; new settings contain no URL.
+- LSPosed HiddenApiBypass library not taken. Replaced with a small
+  in-tree VMRuntime hidden-API exemption limited to Landroid/view/ and
+  Landroid/graphics/ (upstream exempted everything). Failure keeps stock
+  rendering.
+- Both patches default OFF in Morphe Manager; in-app toggles default off;
+  settings live in the BOS patches menu inside Gboard.
+- Compatibility restricted to Gboard 18.8.3 (bindings are version-specific).
+
+Settings framework audit: preferences are this app's private
+device-protected storage; the only network code in settings/updater is
+the manual update check against blazeaaa398-coder/PixelBoard releases,
+with automatic check OFF by default. About/store links open only on tap.
+AI Writing Tools / Advanced Voice Typing patches and settings remain
+default OFF (1.4.3), forged consent stays removed, clipboard retention
+stays 1h. Rambler/AI Writing Tools/Clipboard Translate still send
+voice/text to Google when the user invokes them — that is the feature,
+not hidden telemetry; do not use them for private text.
+
+Honest limits: blur depends on ColorOS 17 cross-window blur support;
+battery saver may disable it. Not device-tested by BOS.

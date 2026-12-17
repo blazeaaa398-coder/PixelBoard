@@ -15,6 +15,9 @@ import com.akshaykadam.pixelboard.patches.shared.stringOption
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
 import com.akshaykadam.pixelboard.patches.gboard.features.advancedvoice.gboardAdvancedVoiceFeatureMarkerPatch
+import com.akshaykadam.pixelboard.patches.gboard.features.frostedglass.gboardFrostedGlassFeatureMarkerPatch
+import com.akshaykadam.pixelboard.patches.gboard.features.frostedglass.gboardFrostedGlassLifecyclePatch
+import com.akshaykadam.pixelboard.patches.gboard.features.roundedkeyboard.gboardRoundedKeyboardFeatureMarkerPatch
 import com.akshaykadam.pixelboard.patches.gboard.features.packagerename.applyGboardApplicationDisplayName
 import com.akshaykadam.pixelboard.patches.gboard.features.packagerename.gboardLocalSigningCertificatePatch
 import com.akshaykadam.pixelboard.patches.gboard.features.packagerename.gboardPackageRenameResourcePatch
@@ -34,6 +37,7 @@ import com.akshaykadam.pixelboard.patches.gboard.features.writingtools.gboardAiW
 import com.akshaykadam.pixelboard.patches.gboard.shared.gboardPatchesSettingsPatch
 import com.akshaykadam.pixelboard.patches.gboard.shared.generated.GboardTargetAdmission
 import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD
+import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD_1883
 import com.akshaykadam.pixelboard.patches.shared.Constants.COMPATIBILITY_GBOARD_SIGNATURE_BYPASS
 
 private fun gboardPublicResourcePatch(
@@ -152,12 +156,48 @@ val gboardPackageRenamePatch = gboardPublicResourcePatch(
     }
 }
 
+// BOS port from jasonwu1994/Gboard-patches (GPL-3.0), Gboard 18.8.3 only.
+// Local rendering only: no network, clipboard, identifiers or code loading.
+// Patch and in-app toggles default off.
+val gboardFrostedGlassPatch = gboardPublicResourcePatch(
+    featureId = "frosted_glass",
+    name = "Frosted Glass",
+    description = "Add live background blur and custom-theme opacity to the keyboard. " +
+        "Settings are in the BOS patches menu inside Gboard; enable live blur there after patching.",
+    default = false,
+) {
+    compatibleWith(COMPATIBILITY_GBOARD_1883)
+
+    dependsOn(
+        gboardPatchesSettingsPatch,
+        gboardFrostedGlassFeatureMarkerPatch,
+        gboardFrostedGlassLifecyclePatch,
+    )
+}
+
+val gboardRoundedKeyboardPanelPatch = gboardPublicResourcePatch(
+    featureId = "rounded_keyboard_panel",
+    name = "Rounded Keyboard Panel",
+    description = "Customize which corners of the keyboard panel are rounded, and set the " +
+        "top and bottom radii separately. Settings are in the BOS patches menu inside Gboard.",
+    default = false,
+) {
+    compatibleWith(COMPATIBILITY_GBOARD_1883)
+
+    dependsOn(
+        gboardPatchesSettingsPatch,
+        gboardRoundedKeyboardFeatureMarkerPatch,
+    )
+}
+
 object GboardPublishedPatchCatalog {
     val publishedRegistrations: Set<Patch<*>> = linkedSetOf(
         gboardAdvancedVoiceTypingPatch,
         gboardAiWritingToolsPatch,
         gboardSignatureBypassPatch,
         gboardPackageRenamePatch,
+        gboardFrostedGlassPatch,
+        gboardRoundedKeyboardPanelPatch,
     ).filterTo(linkedSetOf()) { patch -> patch.name != null }
 
     @Suppress("DEPRECATION")

@@ -7,6 +7,7 @@ import com.akshaykadam.pixelboard.patches.gboard.features.advancedvoice.gboardAd
 import com.akshaykadam.pixelboard.patches.gboard.features.advancedvoice.gboardAdvancedVoiceFlagValuePatch
 import com.akshaykadam.pixelboard.patches.gboard.features.rambler.gboardRambler1803OfficialSelectorPatch
 import com.akshaykadam.pixelboard.patches.gboard.features.rambler.gboardRamblerEditsPromptPatch
+import com.akshaykadam.pixelboard.patches.gboard.features.roundedkeyboard.gboardRoundedKeyboardBytecodePatch
 
 internal class GboardContributionWiringUnit(
     val contributionIds: Set<String>,
@@ -28,6 +29,14 @@ internal object GboardContributionWiring {
                     gboardRambler1803OfficialSelectorPatch,
                     gboardRamblerEditsPromptPatch,
                 )
+            },
+        ),
+        "rounded_keyboard_panel" to listOf(
+            unit(
+                "rounded_keyboard_panel.admission",
+                "rounded_keyboard_panel.style",
+            ) {
+                arrayOf(gboardRoundedKeyboardBytecodePatch)
             },
         ),
     )

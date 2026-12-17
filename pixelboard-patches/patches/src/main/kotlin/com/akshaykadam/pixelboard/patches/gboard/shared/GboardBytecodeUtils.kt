@@ -1,6 +1,7 @@
 package com.akshaykadam.pixelboard.patches.gboard.shared
 
 import com.akshaykadam.pixelboard.patches.shared.addInstructions
+import com.akshaykadam.pixelboard.patches.shared.replaceInstruction
 import com.akshaykadam.pixelboard.patches.shared.BytecodePatchContext
 import com.akshaykadam.pixelboard.patches.shared.MutableClass
 import com.akshaykadam.pixelboard.patches.shared.MutableField
@@ -251,4 +252,26 @@ internal fun Method.hasStringConstants(vararg required: String): Boolean {
         if (remaining.isEmpty()) return true
     }
     return false
+}
+
+/**
+ * Replaces a return with nop, then inserts [smali] followed by the same
+ * return, so branches to the original return also run [smali].
+ * Ported from jasonwu1994/Gboard-patches (GPL-3.0) for Rounded Keyboard Panel.
+ */
+internal fun MutableMethod.addInstructionsBeforeReturnOnAllPaths(returnIndex: Int, smali: String) {
+    val instructions = implementation?.instructions ?: error("No instructions in $definingClass->$name")
+    val returnInstruction = instructions[returnIndex]
+    val returnSmali = when {
+        returnInstruction.isOpcode("RETURN_VOID") -> "return-void"
+        returnInstruction.isOpcode("RETURN") ->
+            "return v${(returnInstruction as OneRegisterInstruction).registerA}"
+        returnInstruction.isOpcode("RETURN_OBJECT") ->
+            "return-object v${(returnInstruction as OneRegisterInstruction).registerA}"
+        returnInstruction.isOpcode("RETURN_WIDE") ->
+            "return-wide v${(returnInstruction as OneRegisterInstruction).registerA}"
+        else -> error("Instruction $returnIndex in $definingClass->$name is not a return")
+    }
+    replaceInstruction(returnIndex, "nop")
+    addInstructions(returnIndex + 1, smali + "\n" + returnSmali)
 }

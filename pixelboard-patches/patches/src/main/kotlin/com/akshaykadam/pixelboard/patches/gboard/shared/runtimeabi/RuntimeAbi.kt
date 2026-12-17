@@ -79,6 +79,13 @@ internal enum class RuntimeCallId(internal val encodedAbi: String) {
     CUSTOM_THEME_ON_BIND_CARD("Lcom/akshaykadam/pixelboard/extension/themes/GboardCustomThemeRuntime;->onBindAddOrImportCard(Ljava/lang/Object;Landroid/view/View;)V"),
     CUSTOM_THEME_ON_IMPORT_CLICKED("Lcom/akshaykadam/pixelboard/extension/themes/GboardCustomThemeRuntime;->onImportTileClicked(Ljava/lang/Object;Ljava/lang/Object;)Z"),
     CUSTOM_THEME_SYNC_SECTION("Lcom/akshaykadam/pixelboard/extension/themes/GboardCustomThemeRuntime;->syncCustomThemeSection(Landroid/content/Context;Ljava/lang/Object;)V"),
+    FROSTED_GLASS_RUNTIME_ON_INPUT_VIEW_STARTED("Lcom/akshaykadam/pixelboard/extension/frostedglass/GboardFrostedGlassLifecycleRuntime;->onInputViewStarted(Ljava/lang/Object;)V"),
+    FROSTED_GLASS_RUNTIME_AFTER_CONFIGURE_WINDOW("Lcom/akshaykadam/pixelboard/extension/frostedglass/GboardFrostedGlassLifecycleRuntime;->afterConfigureWindow(Landroid/view/Window;ZZ)V"),
+    FROSTED_GLASS_RUNTIME_ON_INPUT_WINDOW_HIDDEN("Lcom/akshaykadam/pixelboard/extension/frostedglass/GboardFrostedGlassLifecycleRuntime;->onInputWindowHidden(Ljava/lang/Object;)V"),
+    FROSTED_GLASS_RUNTIME_ON_APPLY_NAV_BAR_ENTRY("Lcom/akshaykadam/pixelboard/extension/frostedglass/GboardFrostedGlassLifecycleRuntime;->onApplyNavBarEntry(Landroid/view/Window;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"),
+    FROSTED_GLASS_RUNTIME_ON_APPLY_NAV_BAR_EXIT("Lcom/akshaykadam/pixelboard/extension/frostedglass/GboardFrostedGlassLifecycleRuntime;->onApplyNavBarExit(Ljava/lang/Object;)V"),
+    ROUNDED_KEYBOARD_RUNTIME_APPLY_THEME_ADMISSION("Lcom/akshaykadam/pixelboard/extension/roundedkeyboard/GboardRoundedKeyboardRuntime;->applyThemeAdmission(Z)Z"),
+    ROUNDED_KEYBOARD_RUNTIME_RESOLVE_EFFECTIVE_RADII_DP("Lcom/akshaykadam/pixelboard/extension/roundedkeyboard/GboardRoundedKeyboardRuntime;->resolveEffectiveRadiiDp(Ljava/lang/String;)[F"),
 }
 
 internal data class RuntimeAbi(

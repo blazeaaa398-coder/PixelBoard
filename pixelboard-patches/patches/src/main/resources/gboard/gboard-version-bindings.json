@@ -20,6 +20,194 @@
       "field_name": "a",
       "field_type": "Ljava/lang/String;",
       "confidence": 0.99
+    },
+    "frosted_configure": {
+      "kind": "method",
+      "class_type": "Lpki;",
+      "method_name": "onConfigureWindow",
+      "parameter_types": [
+        "Landroid/view/Window;",
+        "Z",
+        "Z"
+      ],
+      "return_type": "V",
+      "confidence": 0.95
+    },
+    "frosted_hidden": {
+      "kind": "method",
+      "class_type": "Lpki;",
+      "method_name": "onWindowHidden",
+      "parameter_types": [],
+      "return_type": "V",
+      "confidence": 0.95
+    },
+    "frosted_nav_apply": {
+      "kind": "method",
+      "class_type": "Lrvz;",
+      "method_name": "g",
+      "parameter_types": [
+        "Landroid/view/Window;",
+        "Lrvy;"
+      ],
+      "return_type": "V",
+      "confidence": 0.95
+    },
+    "frosted_nav_body": {
+      "kind": "field",
+      "class_type": "Lrvy;",
+      "field_name": "c",
+      "field_type": "Lj$/util/OptionalInt;",
+      "confidence": 0.95
+    },
+    "frosted_nav_color": {
+      "kind": "field",
+      "class_type": "Lrvy;",
+      "field_name": "a",
+      "field_type": "I",
+      "confidence": 0.95
+    },
+    "frosted_nav_divider": {
+      "kind": "field",
+      "class_type": "Lrvy;",
+      "field_name": "b",
+      "field_type": "I",
+      "confidence": 0.95
+    },
+    "frosted_nav_header": {
+      "kind": "field",
+      "class_type": "Lrvy;",
+      "field_name": "d",
+      "field_type": "Lj$/util/OptionalInt;",
+      "confidence": 0.95
+    },
+    "frosted_nav_light": {
+      "kind": "field",
+      "class_type": "Lrvy;",
+      "field_name": "e",
+      "field_type": "Z",
+      "confidence": 0.95
+    },
+    "frosted_nav_params_constructor": {
+      "kind": "method",
+      "class_type": "Lrvy;",
+      "method_name": "<init>",
+      "parameter_types": [
+        "I",
+        "I",
+        "Lj$/util/OptionalInt;",
+        "Lj$/util/OptionalInt;",
+        "Z"
+      ],
+      "return_type": "V",
+      "confidence": 0.95
+    },
+    "frosted_shown": {
+      "kind": "method",
+      "class_type": "Lpki;",
+      "method_name": "onWindowShown",
+      "parameter_types": [],
+      "return_type": "V",
+      "confidence": 0.95
+    },
+    "rounded_keyboard_admission": {
+      "kind": "method",
+      "class_type": "Lrrh;",
+      "method_name": "b",
+      "parameter_types": [
+        "Landroid/content/Context;"
+      ],
+      "return_type": "Z",
+      "confidence": 0.95
+    },
+    "rounded_keyboard_radii_constructor": {
+      "kind": "method",
+      "class_type": "Lruq;",
+      "method_name": "<init>",
+      "parameter_types": [
+        "F",
+        "F",
+        "F",
+        "F"
+      ],
+      "return_type": "V",
+      "confidence": 0.95
+    },
+    "rounded_keyboard_radii_type": {
+      "kind": "type",
+      "source": {
+        "binding": "rounded_keyboard_radii_constructor",
+        "component": "owner"
+      },
+      "confidence": 0.9
+    },
+    "rounded_keyboard_radii_values_field": {
+      "kind": "field",
+      "class_type": "Lruq;",
+      "field_name": "a",
+      "field_type": "[F",
+      "confidence": 0.95
+    },
+    "rounded_keyboard_radii_wrapper_first_parameter_field": {
+      "kind": "field",
+      "class_type": "Lrtq;",
+      "field_name": "b",
+      "field_type": "Ljava/lang/Float;",
+      "confidence": 0.95
+    },
+    "rounded_keyboard_radii_wrapper_parameterized_constructor": {
+      "kind": "method",
+      "class_type": "Lrtq;",
+      "method_name": "<init>",
+      "parameter_types": [
+        "Lruq;",
+        "F",
+        "F"
+      ],
+      "return_type": "V",
+      "confidence": 0.95
+    },
+    "rounded_keyboard_radii_wrapper_radii_field": {
+      "kind": "field",
+      "class_type": "Lrtq;",
+      "field_name": "a",
+      "field_type": "Lruq;",
+      "confidence": 0.95
+    },
+    "rounded_keyboard_radii_wrapper_second_parameter_field": {
+      "kind": "field",
+      "class_type": "Lrtq;",
+      "field_name": "c",
+      "field_type": "Ljava/lang/Float;",
+      "confidence": 0.95
+    },
+    "rounded_keyboard_radii_wrapper_simple_constructor": {
+      "kind": "method",
+      "class_type": "Lrtq;",
+      "method_name": "<init>",
+      "parameter_types": [
+        "Lruq;"
+      ],
+      "return_type": "V",
+      "confidence": 0.95
+    },
+    "rounded_keyboard_radii_wrapper_type": {
+      "kind": "type",
+      "source": {
+        "binding": "rounded_keyboard_radii_wrapper_simple_constructor",
+        "component": "owner"
+      },
+      "confidence": 0.9
+    },
+    "rounded_keyboard_style_resolver": {
+      "kind": "method",
+      "class_type": "Lrrw;",
+      "method_name": "b",
+      "parameter_types": [
+        "Ljava/lang/String;",
+        "Ljava/util/List;"
+      ],
+      "return_type": "Ljava/util/List;",
+      "confidence": 0.9
     }
   }
 }

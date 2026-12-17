@@ -11,6 +11,10 @@ public final class GboardPatchesFeatureAvailability {
             "com.akshaykadam.pixelboard.feature.ai_writing_tools";
     public static final String FEATURE_ADVANCED_VOICE_TYPING =
             "com.akshaykadam.pixelboard.feature.advanced_voice_typing";
+    public static final String FEATURE_FROSTED_GLASS =
+            "com.akshaykadam.pixelboard.feature.frosted_glass";
+    public static final String FEATURE_ROUNDED_KEYBOARD_PANEL =
+            "com.akshaykadam.pixelboard.feature.rounded_keyboard_panel";
 
     private static final String TAG = "GboardPatches";
 
