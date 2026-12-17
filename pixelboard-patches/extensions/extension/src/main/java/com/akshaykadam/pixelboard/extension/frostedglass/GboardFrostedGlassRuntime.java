@@ -5,6 +5,10 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.Outline;
@@ -548,6 +552,7 @@ public final class GboardFrostedGlassRuntime {
                 // restored by disable() on hide like every other effect.
                 if (customOpacity >= 0 || state.customKeyOpacity >= 0) {
                     applyThemeOpacity(decor, root, customOpacity, state);
+                    ensureGlassChrome(root, state);
                     state.applied = true;
                     state.ready = true;
                     return;
@@ -569,6 +574,7 @@ public final class GboardFrostedGlassRuntime {
             state.originalWindowBackground = window.getDecorView().getBackground();
         }
         applyThemeOpacity(window.getDecorView(), root, customOpacity, state);
+        ensureGlassChrome(root, state);
         if (!state.windowBackgroundChanged || !shape.sameGeometry(state.windowShape)) {
             window.setBackgroundDrawable(transparentBackground(shape));
         }
@@ -841,6 +847,10 @@ public final class GboardFrostedGlassRuntime {
                     || movedToAnotherWindow(keyboardRoot, state.localBlurWindowToken))) {
                 restoreLocalBackground(state);
             }
+            if (state.chromeView == keyboardRoot
+                    && keyboardRoot.getBackground() == state.chromeCombined) {
+                restoreGlassChrome(state);
+            }
             Drawable original = state.localBlurView == keyboardRoot
                     && state.localBlurDrawable != null
                     ? state.localOriginalBackground : keyboardRoot.getBackground();
@@ -1091,7 +1101,8 @@ public final class GboardFrostedGlassRuntime {
         private final Rect marginHole = new Rect();
 
         ThemeBlurBackground(Drawable theme, Drawable blur) {
-            super(theme == null ? new Drawable[]{blur} : new Drawable[]{theme, blur}, blur);
+            super(theme == null ? new Drawable[]{blur, new ColorOsGlassChrome()}
+                    : new Drawable[]{theme, blur, new ColorOsGlassChrome()}, blur);
             this.theme = theme;
         }
 
@@ -1099,8 +1110,11 @@ public final class GboardFrostedGlassRuntime {
         void updateBounds(GboardFrostedGlassShape shape, int width, int height, boolean ownOutline) {
             shapePath = shape.path(0, 0);
             joinedPath = ownOutline ? shapePath : null;
-            setLayerInset(getNumberOfLayers() - 1, shape.bounds.left, shape.bounds.top,
+            // Blur is the layer before the glass chrome (last layer).
+            setLayerInset(getNumberOfLayers() - 2, shape.bounds.left, shape.bounds.top,
                     width - shape.bounds.right, height - shape.bounds.bottom);
+            Drawable last = getDrawable(getNumberOfLayers() - 1);
+            if (last instanceof ColorOsGlassChrome glass) glass.setShape(shape);
         }
 
         /** Sets or clears ({@code tint == null}) the margin fill; true when it changed. */
@@ -1143,6 +1157,172 @@ public final class GboardFrostedGlassRuntime {
                 // Runs during the View traversal, outside every lifecycle boundary.
                 outline.setEmpty();
             }
+        }
+    }
+
+
+    /**
+     * ColorOS folder-tile glass chrome, drawn over the blurred/translucent panel and
+     * under the keys: a bright top rim, a diagonal sheen, an inner bevel and a soft
+     * darkening toward the bottom edge. Pure local rendering, no new data access.
+     * Without it the panel is only flat transparency, which reads as a tint, not glass.
+     */
+    static final class ColorOsGlassChrome extends Drawable {
+        private GboardFrostedGlassShape shape;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int alpha = OPAQUE;
+
+        void setShape(GboardFrostedGlassShape shape) {
+            this.shape = shape;
+            invalidateSelf();
+        }
+
+        @Override public void draw(Canvas canvas) {
+            GboardFrostedGlassShape current = shape;
+            Rect bounds = getBounds();
+            if (current == null || bounds.isEmpty()) return;
+            try {
+                float density = Math.max(1f, bounds.width() / 360f);
+                RectF rect = new RectF(current.bounds);
+                rect.offset(bounds.left, bounds.top);
+                float[] radii = current.pathRadii();
+                // A docked keyboard is square at the bottom; the tile look lives on the
+                // top edge, so give square top corners a small radius for the rim only.
+                if (radii[0] == 0 && radii[2] == 0) {
+                    float r = 14f * density;
+                    radii[0] = radii[1] = radii[2] = radii[3] = r;
+                }
+                Path path = new Path();
+                path.addRoundRect(rect, radii, Path.Direction.CW);
+                int saved = canvas.save();
+                try {
+                    canvas.clipPath(path);
+                    // Diagonal sheen: light from the top-left, depth at the bottom.
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setShader(new LinearGradient(rect.left, rect.top,
+                            rect.right, rect.bottom,
+                            new int[]{Color.argb(scale(52), 255, 255, 255),
+                                    Color.argb(scale(20), 255, 255, 255),
+                                    Color.argb(0, 255, 255, 255),
+                                    Color.argb(scale(34), 0, 0, 0)},
+                            new float[]{0f, 0.32f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+                    canvas.drawRect(rect, paint);
+                    // Bright band under the top edge, like light catching the tile rim.
+                    paint.setShader(new LinearGradient(0, rect.top, 0,
+                            rect.top + rect.height() * 0.16f,
+                            Color.argb(scale(64), 255, 255, 255),
+                            Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP));
+                    canvas.drawRect(rect.left, rect.top, rect.right,
+                            rect.top + rect.height() * 0.16f, paint);
+                    paint.setShader(null);
+                } finally {
+                    canvas.restoreToCount(saved);
+                }
+                // Rim light: brightest on top, present down the sides, lit at the bottom.
+                RectF rim = new RectF(rect);
+                float inset = 0.75f * density;
+                rim.inset(inset, inset);
+                Path rimPath = new Path();
+                rimPath.addRoundRect(rim, radii, Path.Direction.CW);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(1.5f * density);
+                paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
+                        new int[]{Color.argb(scale(205), 255, 255, 255),
+                                Color.argb(scale(84), 255, 255, 255),
+                                Color.argb(scale(52), 255, 255, 255),
+                                Color.argb(scale(118), 255, 255, 255)},
+                        new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawPath(rimPath, paint);
+                // Inner bevel, a second faint edge inside the rim.
+                RectF bevel = new RectF(rect);
+                bevel.inset(2.6f * density, 2.6f * density);
+                Path bevelPath = new Path();
+                bevelPath.addRoundRect(bevel, radii, Path.Direction.CW);
+                paint.setStrokeWidth(1f * density);
+                paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
+                        Color.argb(scale(46), 255, 255, 255),
+                        Color.argb(scale(10), 255, 255, 255), Shader.TileMode.CLAMP));
+                canvas.drawPath(bevelPath, paint);
+                paint.setShader(null);
+            } catch (Throwable ignored) {
+                // Chrome is decoration; it must never break a keyboard frame.
+            }
+        }
+
+        private int scale(int value) {
+            return Math.round(value * alpha / (float) OPAQUE);
+        }
+
+        @Override public void setAlpha(int alpha) {
+            this.alpha = Math.max(0, Math.min(OPAQUE, alpha));
+            invalidateSelf();
+        }
+
+        @Override public int getAlpha() {
+            return alpha;
+        }
+
+        @Override public void setColorFilter(android.graphics.ColorFilter colorFilter) {
+            paint.setColorFilter(colorFilter);
+            invalidateSelf();
+        }
+
+        @Override public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    /**
+     * Wraps the root theme background with the glass chrome for the paths that have no
+     * local blur drawable (opacity-only fallback and window blur), so the tile look is
+     * present even when ColorOS keeps cross-window blur off. Restored by
+     * {@link #restoreGlassChrome} on disable; a theme swap is adopted, never stacked.
+     */
+    private static void ensureGlassChrome(View root, State state) {
+        try {
+            if (root == null) return;
+            if (state.chromeView == root && root.getBackground() == state.chromeCombined) {
+                GboardFrostedGlassShape shape =
+                        GboardFrostedGlassShape.resolve(root, state.chromeOriginal);
+                if (shape != null && state.chromeDrawable != null) {
+                    state.chromeDrawable.setShape(shape);
+                }
+                return;
+            }
+            Drawable original = root.getBackground();
+            if (original instanceof ThemeBlurBackground) return;
+            restoreGlassChrome(state);
+            GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, original);
+            if (shape == null) return;
+            ColorOsGlassChrome chrome = new ColorOsGlassChrome();
+            chrome.setShape(shape);
+            LayerDrawable combined = original == null
+                    ? new LayerDrawable(new Drawable[]{chrome})
+                    : new LayerDrawable(new Drawable[]{original, chrome});
+            state.chromeView = root;
+            state.chromeOriginal = original;
+            state.chromeCombined = combined;
+            state.chromeDrawable = chrome;
+            root.setBackground(combined);
+            root.invalidate();
+        } catch (Throwable ignored) {
+            // Decoration only; stock rendering stays.
+        }
+    }
+
+    private static void restoreGlassChrome(State state) {
+        View view = state.chromeView;
+        Drawable combined = state.chromeCombined;
+        Drawable original = state.chromeOriginal;
+        state.chromeView = null;
+        state.chromeCombined = null;
+        state.chromeOriginal = null;
+        state.chromeDrawable = null;
+        if (view != null && combined != null) {
+            cleanupStep(() -> {
+                if (view.getBackground() == combined) view.setBackground(original);
+                view.invalidate();
+            });
         }
     }
 
@@ -1358,7 +1538,9 @@ public final class GboardFrostedGlassRuntime {
     private static void applySurfaceOpacity(View view, int customOpacity, State state) {
         Drawable background = view == state.localBlurView && state.localBlurDrawable != null
                 && view.getBackground() == state.localCombinedBackground
-                ? state.localOriginalBackground : view.getBackground();
+                ? state.localOriginalBackground
+                : view == state.chromeView && view.getBackground() == state.chromeCombined
+                ? state.chromeOriginal : view.getBackground();
         background = opacityTarget(background);
         if (background == null) return;
         SurfaceAlpha saved = state.originalSurfaceAlphas.get(background);
@@ -1709,6 +1891,7 @@ public final class GboardFrostedGlassRuntime {
     }
 
     private static void restoreLocalBackground(State state) {
+        restoreGlassChrome(state);
         restoreKeyOpacity(state);
         state.margin = null;
         state.navigation.clear();
@@ -2099,6 +2282,10 @@ public final class GboardFrostedGlassRuntime {
         Object localBlurWindowToken;
         Drawable localOriginalBackground;
         Drawable localCombinedBackground;
+        View chromeView;
+        Drawable chromeOriginal;
+        Drawable chromeCombined;
+        ColorOsGlassChrome chromeDrawable;
         boolean windowBackgroundChanged;
         boolean windowBlurApplied;
         Drawable originalWindowBackground;

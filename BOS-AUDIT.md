@@ -71,3 +71,13 @@ by resolving View.getViewRootImpl before caching success. Second fix:
 when compositor blur is unavailable but the user set custom
 transparency, keep opacity-only glass instead of restoring the opaque
 stock panel. No new network/clipboard/identifier code.
+
+## 1.4.7 ColorOS tile glass chrome (2026-12-17)
+Device feedback: Frosted Glass was only flat transparency, not the
+ColorOS folder-tile / notification glass the user expected. Added a
+local-rendering chrome over the panel (under the keys): bright top rim,
+diagonal sheen, inner bevel and bottom depth gradient, in both the
+local-blur path and the opacity-only fallback (so it shows even when
+ColorOS keeps cross-window blur off). Restored on disable, theme swaps
+adopted without stacking. No new network/clipboard/identifier code,
+no new permissions. Not device-tested by BOS yet.
