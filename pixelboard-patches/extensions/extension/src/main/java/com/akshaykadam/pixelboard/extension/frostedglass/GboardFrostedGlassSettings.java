@@ -20,13 +20,15 @@ public final class GboardFrostedGlassSettings {
     private static final String PREF_KEY_BODY_ALPHA = "pref_frosted_glass_body_alpha";
     private static final String PREF_KEY_KEYTOP_ALPHA = "pref_frosted_glass_keytop_alpha";
     public static final boolean DEFAULT_ENABLED = false;
-    public static final int DEFAULT_BLUR_STRENGTH = 20;
+    public static final int DEFAULT_BLUR_STRENGTH = 55;
     public static final String TRANSPARENCY_MODE_THEME = "theme";
     public static final String TRANSPARENCY_MODE_CUSTOM = "custom";
-    public static final int DEFAULT_CUSTOM_OPACITY = 20;
-    public static final int MIN_BLUR_STRENGTH = 1;
+    public static final int DEFAULT_CUSTOM_OPACITY = 45;
+    public static final int DEFAULT_KEY_CUSTOM_OPACITY = 25;
+    // 0 is clear iPhone-style glass (no blur); 100 is maximum frost.
+    public static final int MIN_BLUR_STRENGTH = 0;
     public static final int MAX_BLUR_STRENGTH = 100;
-    public static final int MIN_BLUR_RADIUS_PX = 1;
+    public static final int MIN_BLUR_RADIUS_PX = 0;
     public static final int MAX_BLUR_RADIUS_PX = 160;
 
     private GboardFrostedGlassSettings() {
@@ -86,7 +88,8 @@ public final class GboardFrostedGlassSettings {
     }
 
     public static int readKeyCustomOpacity(SharedPreferences preferences) {
-        return readOpacity(preferences, PREF_KEY_KEY_CUSTOM_OPACITY);
+        return readOpacity(preferences, PREF_KEY_KEY_CUSTOM_OPACITY,
+                DEFAULT_KEY_CUSTOM_OPACITY);
     }
 
     public static boolean readSeamlessNavBarEnabled(SharedPreferences preferences) {
@@ -100,8 +103,13 @@ public final class GboardFrostedGlassSettings {
     }
 
     private static int readOpacity(SharedPreferences preferences, String key) {
+        return readOpacity(preferences, key, DEFAULT_CUSTOM_OPACITY);
+    }
+
+    private static int readOpacity(SharedPreferences preferences, String key,
+            int defaultOpacity) {
         if (preferences == null) {
-            return DEFAULT_CUSTOM_OPACITY;
+            return defaultOpacity;
         }
         Object raw = preferences.getAll().get(key);
         try {
@@ -109,7 +117,7 @@ public final class GboardFrostedGlassSettings {
                     ? number.intValue() : Integer.parseInt(String.valueOf(raw));
             return sanitizeOpacity(value);
         } catch (Throwable ignored) {
-            return DEFAULT_CUSTOM_OPACITY;
+            return defaultOpacity;
         }
     }
 
@@ -155,7 +163,8 @@ public final class GboardFrostedGlassSettings {
                     TRANSPARENCY_MODE_THEME).apply();
         }
         if (preferences != null && !preferences.contains(PREF_KEY_KEY_CUSTOM_OPACITY)) {
-            preferences.edit().putInt(PREF_KEY_KEY_CUSTOM_OPACITY, DEFAULT_CUSTOM_OPACITY).apply();
+            preferences.edit().putInt(PREF_KEY_KEY_CUSTOM_OPACITY,
+                    DEFAULT_KEY_CUSTOM_OPACITY).apply();
         }
     }
 

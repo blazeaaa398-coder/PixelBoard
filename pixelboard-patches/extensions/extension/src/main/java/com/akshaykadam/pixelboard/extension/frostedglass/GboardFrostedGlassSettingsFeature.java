@@ -123,13 +123,19 @@ public final class GboardFrostedGlassSettingsFeature
                     transparencyHelpTitle, transparencyHelpSummary, true));
             rows.add(new GboardPatchesSettingsContract.SelectorRow(
                     radiusTitle, radiusSummary, Integer.toString(strength), enabled,
-                    () -> GboardPatchesSettingsContract.showPositiveIntegerDialog(host,
-                            radiusTitle, radiusHint, strength, value -> {
-                                if (!GboardFrostedGlassSettings.writeBlurStrength(context, value)) {
-                                    Log.w(TAG, "Failed to persist frosted glass radius");
+                    () -> GboardPatchesSettingsContract.showTextInputDialog(host,
+                            radiusTitle, radiusHint, Integer.toString(strength), value -> {
+                                try {
+                                    int parsed = GboardFrostedGlassSettings.sanitizeBlurStrength(
+                                            Integer.parseInt(value.trim()));
+                                    if (!GboardFrostedGlassSettings.writeBlurStrength(context, parsed)) {
+                                        Log.w(TAG, "Failed to persist frosted glass radius");
+                                    }
+                                    GboardPatchesSettingsContract.refresh(host);
+                                    requestRestart(host);
+                                } catch (NumberFormatException invalid) {
+                                    GboardPatchesSettingsContract.showMessage(host, radiusHint);
                                 }
-                                GboardPatchesSettingsContract.refresh(host);
-                                requestRestart(host);
                             })));
             addTransparencyRows(rows, host, context, enabled, false, transparencyMode, opacity);
             addTransparencyRows(rows, host, context, enabled, true,

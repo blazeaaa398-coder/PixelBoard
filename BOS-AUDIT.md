@@ -81,3 +81,19 @@ local-blur path and the opacity-only fallback (so it shows even when
 ColorOS keeps cross-window blur off). Restored on disable, theme swaps
 adopted without stacking. No new network/clipboard/identifier code,
 no new permissions. Not device-tested by BOS yet.
+
+## 1.4.8 iPhone-style volumetric keys + clear-to-frosted blur (2026-12-17)
+User rejected the ColorOS-tile look and asked for iPhone style instead:
+volumetric keys, volumetric glass tray, blur adjustable from transparent
+to frosted. Changes, all local rendering only:
+- Key volume overlay (top highlight, specular band, bottom inner shadow,
+  lit rim) on key/action keycaps via View overlay, so theme fills, state
+  lists, labels and key-opacity logic are untouched; pruned on recycle,
+  removed on disable, draw failures swallowed.
+- Panel chrome retuned from ColorOS tile to iPhone tray (softer rim/sheen,
+  22dp top radius) with a frost veil scaling with blur strength.
+- Blur strength now 0-100: 0 = clear glass (radius 0, no veil), 100 =
+  maximum frost; settings dialog accepts 0. Defaults for new installs:
+  blur 55, background transparency 45%, key transparency 25%.
+No new network/clipboard/identifier code, no new permissions.
+Not device-tested by BOS yet.

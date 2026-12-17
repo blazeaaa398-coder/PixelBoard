@@ -22,6 +22,14 @@ public final class GboardFrostedGlassSettingsRuntime {
         }
     }
 
+    public static int blurStrength() {
+        try {
+            return GboardFrostedGlassSettings.readBlurStrength(prefs());
+        } catch (Throwable ignored) {
+            return GboardFrostedGlassSettings.DEFAULT_BLUR_STRENGTH;
+        }
+    }
+
     public static int blurRadiusPx() {
         try {
             int strength = GboardFrostedGlassSettings.readBlurStrength(prefs());

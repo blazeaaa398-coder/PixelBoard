@@ -505,6 +505,7 @@ public final class GboardFrostedGlassRuntime {
                     disable(window);
                     return;
                 }
+                state.blurStrength = GboardFrostedGlassSettingsRuntime.blurStrength();
                 state.radiusPx = GboardFrostedGlassSettingsRuntime.blurRadiusPx();
                 state.customOpacity = GboardFrostedGlassSettingsRuntime.customOpacityPercent();
                 state.customKeyOpacity = GboardFrostedGlassSettingsRuntime.customKeyOpacity();
@@ -550,14 +551,12 @@ public final class GboardFrostedGlassRuntime {
                 // stock panel when the user asked for transparency. Keep the
                 // opacity-only glass: translucent surfaces/keys over the app,
                 // restored by disable() on hide like every other effect.
-                if (customOpacity >= 0 || state.customKeyOpacity >= 0) {
-                    applyThemeOpacity(decor, root, customOpacity, state);
-                    ensureGlassChrome(root, state);
-                    state.applied = true;
-                    state.ready = true;
-                    return;
-                }
-                disable(window);
+                // iPhone volume/chrome must show even over an opaque theme and
+                // at blur strength 0 (clear glass), not only with custom alpha.
+                applyThemeOpacity(decor, root, customOpacity, state);
+                ensureGlassChrome(root, state);
+                state.applied = true;
+                state.ready = true;
                 return;
             }
             applyWindowBlur(window, root, shape, radiusPx, customOpacity, state);
@@ -882,7 +881,7 @@ public final class GboardFrostedGlassRuntime {
                     configureBlurDrawable(state.localBlurDrawable, radiusPx, shape);
                     ((ThemeBlurBackground) state.localCombinedBackground).updateBounds(
                             shape, keyboardRoot.getWidth(), keyboardRoot.getHeight(),
-                            joined || keptCorners);
+                            joined || keptCorners, state.blurStrength);
                     state.localRadiusPx = radiusPx;
                     state.localShape = shape;
                     keyboardRoot.invalidate();
@@ -908,9 +907,10 @@ public final class GboardFrostedGlassRuntime {
                         state.windowBackgroundChanged = false;
                     }
                 }
-                ThemeBlurBackground combined = new ThemeBlurBackground(original, (Drawable) blurDrawable);
+                ThemeBlurBackground combined = new ThemeBlurBackground(original, (Drawable) blurDrawable,
+                        state.blurStrength);
                 combined.updateBounds(shape, keyboardRoot.getWidth(), keyboardRoot.getHeight(),
-                        joined || keptCorners);
+                        joined || keptCorners, state.blurStrength);
                 combined.setBlurFailureListener(blurFailureListener(window, state));
                 keyboardRoot.setBackground(combined);
                 keyboardRoot.invalidate();
@@ -1100,21 +1100,25 @@ public final class GboardFrostedGlassRuntime {
         private Drawable marginTint;
         private final Rect marginHole = new Rect();
 
-        ThemeBlurBackground(Drawable theme, Drawable blur) {
-            super(theme == null ? new Drawable[]{blur, new ColorOsGlassChrome()}
-                    : new Drawable[]{theme, blur, new ColorOsGlassChrome()}, blur);
+        ThemeBlurBackground(Drawable theme, Drawable blur, int blurStrength) {
+            super(theme == null ? new Drawable[]{blur, new IPhoneGlassChrome(blurStrength)}
+                    : new Drawable[]{theme, blur, new IPhoneGlassChrome(blurStrength)}, blur);
             this.theme = theme;
         }
 
         /** {@code ownOutline}: the outline follows {@code shape}, not the theme layer. */
-        void updateBounds(GboardFrostedGlassShape shape, int width, int height, boolean ownOutline) {
+        void updateBounds(GboardFrostedGlassShape shape, int width, int height, boolean ownOutline,
+                int blurStrength) {
             shapePath = shape.path(0, 0);
             joinedPath = ownOutline ? shapePath : null;
             // Blur is the layer before the glass chrome (last layer).
             setLayerInset(getNumberOfLayers() - 2, shape.bounds.left, shape.bounds.top,
                     width - shape.bounds.right, height - shape.bounds.bottom);
             Drawable last = getDrawable(getNumberOfLayers() - 1);
-            if (last instanceof ColorOsGlassChrome glass) glass.setShape(shape);
+            if (last instanceof IPhoneGlassChrome glass) {
+                glass.setShape(shape);
+                glass.setBlurStrength(blurStrength);
+            }
         }
 
         /** Sets or clears ({@code tint == null}) the margin fill; true when it changed. */
@@ -1162,15 +1166,29 @@ public final class GboardFrostedGlassRuntime {
 
 
     /**
-     * ColorOS folder-tile glass chrome, drawn over the blurred/translucent panel and
-     * under the keys: a bright top rim, a diagonal sheen, an inner bevel and a soft
-     * darkening toward the bottom edge. Pure local rendering, no new data access.
-     * Without it the panel is only flat transparency, which reads as a tint, not glass.
+     * iPhone-style glass tray chrome, drawn over the blurred/translucent panel and
+     * under the keys: a soft top highlight, a gentle sheen, a lit rim and depth at
+     * the bottom edge. The frost veil scales with blur strength, so 0 reads as
+     * clear glass and 100 as milky frost even where compositor blur is unavailable.
+     * Pure local rendering, no new data access.
      */
-    static final class ColorOsGlassChrome extends Drawable {
+    static final class IPhoneGlassChrome extends Drawable {
         private GboardFrostedGlassShape shape;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int alpha = OPAQUE;
+        private int blurStrength;
+
+        IPhoneGlassChrome(int blurStrength) {
+            this.blurStrength = Math.max(0, Math.min(100, blurStrength));
+        }
+
+        void setBlurStrength(int blurStrength) {
+            int next = Math.max(0, Math.min(100, blurStrength));
+            if (next != this.blurStrength) {
+                this.blurStrength = next;
+                invalidateSelf();
+            }
+        }
 
         void setShape(GboardFrostedGlassShape shape) {
             this.shape = shape;
@@ -1189,7 +1207,7 @@ public final class GboardFrostedGlassRuntime {
                 // A docked keyboard is square at the bottom; the tile look lives on the
                 // top edge, so give square top corners a small radius for the rim only.
                 if (radii[0] == 0 && radii[2] == 0) {
-                    float r = 14f * density;
+                    float r = 22f * density;
                     radii[0] = radii[1] = radii[2] = radii[3] = r;
                 }
                 Path path = new Path();
@@ -1199,18 +1217,25 @@ public final class GboardFrostedGlassRuntime {
                     canvas.clipPath(path);
                     // Diagonal sheen: light from the top-left, depth at the bottom.
                     paint.setStyle(Paint.Style.FILL);
+                    // Frost veil: clear at strength 0, milky at 100. This is
+                    // what makes the strength control read transparent->frosted
+                    // even on the opacity-only fallback path.
+                    paint.setShader(null);
+                    paint.setColor(Color.argb(scale(Math.round(blurStrength * 0.55f)),
+                            255, 255, 255));
+                    canvas.drawRect(rect, paint);
                     paint.setShader(new LinearGradient(rect.left, rect.top,
                             rect.right, rect.bottom,
-                            new int[]{Color.argb(scale(52), 255, 255, 255),
-                                    Color.argb(scale(20), 255, 255, 255),
+                            new int[]{Color.argb(scale(34), 255, 255, 255),
+                                    Color.argb(scale(12), 255, 255, 255),
                                     Color.argb(0, 255, 255, 255),
-                                    Color.argb(scale(34), 0, 0, 0)},
+                                    Color.argb(scale(42), 0, 0, 0)},
                             new float[]{0f, 0.32f, 0.62f, 1f}, Shader.TileMode.CLAMP));
                     canvas.drawRect(rect, paint);
                     // Bright band under the top edge, like light catching the tile rim.
                     paint.setShader(new LinearGradient(0, rect.top, 0,
                             rect.top + rect.height() * 0.16f,
-                            Color.argb(scale(64), 255, 255, 255),
+                            Color.argb(scale(46), 255, 255, 255),
                             Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP));
                     canvas.drawRect(rect.left, rect.top, rect.right,
                             rect.top + rect.height() * 0.16f, paint);
@@ -1227,10 +1252,10 @@ public final class GboardFrostedGlassRuntime {
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(1.5f * density);
                 paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                        new int[]{Color.argb(scale(205), 255, 255, 255),
-                                Color.argb(scale(84), 255, 255, 255),
-                                Color.argb(scale(52), 255, 255, 255),
-                                Color.argb(scale(118), 255, 255, 255)},
+                        new int[]{Color.argb(scale(150), 255, 255, 255),
+                                Color.argb(scale(58), 255, 255, 255),
+                                Color.argb(scale(34), 255, 255, 255),
+                                Color.argb(scale(76), 255, 255, 255)},
                         new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawPath(rimPath, paint);
                 // Inner bevel, a second faint edge inside the rim.
@@ -1240,8 +1265,8 @@ public final class GboardFrostedGlassRuntime {
                 bevelPath.addRoundRect(bevel, radii, Path.Direction.CW);
                 paint.setStrokeWidth(1f * density);
                 paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                        Color.argb(scale(46), 255, 255, 255),
-                        Color.argb(scale(10), 255, 255, 255), Shader.TileMode.CLAMP));
+                        Color.argb(scale(30), 255, 255, 255),
+                        Color.argb(scale(8), 255, 255, 255), Shader.TileMode.CLAMP));
                 canvas.drawPath(bevelPath, paint);
                 paint.setShader(null);
             } catch (Throwable ignored) {
@@ -1286,6 +1311,7 @@ public final class GboardFrostedGlassRuntime {
                         GboardFrostedGlassShape.resolve(root, state.chromeOriginal);
                 if (shape != null && state.chromeDrawable != null) {
                     state.chromeDrawable.setShape(shape);
+                    state.chromeDrawable.setBlurStrength(state.blurStrength);
                 }
                 return;
             }
@@ -1294,7 +1320,7 @@ public final class GboardFrostedGlassRuntime {
             restoreGlassChrome(state);
             GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, original);
             if (shape == null) return;
-            ColorOsGlassChrome chrome = new ColorOsGlassChrome();
+            IPhoneGlassChrome chrome = new IPhoneGlassChrome(state.blurStrength);
             chrome.setShape(shape);
             LayerDrawable combined = original == null
                     ? new LayerDrawable(new Drawable[]{chrome})
@@ -1410,6 +1436,10 @@ public final class GboardFrostedGlassRuntime {
                     i = -1;
                 }
                 continue;
+            }
+            if ((target.kinds & (TARGET_KEY | TARGET_ACTION_KEY)) != 0
+                    && (target.kinds & TARGET_IDLE_FILL) == 0) {
+                ensureKeyChrome(view, state);
             }
             if ((target.kinds & TARGET_KEY) != 0 && state.customKeyOpacity >= 0) {
                 if ((target.kinds & TARGET_IDLE_FILL) != 0) {
@@ -1591,6 +1621,7 @@ public final class GboardFrostedGlassRuntime {
         state.targetsPass = state.pass;
         state.structurePass = state.pass;
         pruneKeyAlphas(state);
+        pruneKeyChromes(state);
     }
 
     private static void collectTargets(View view, boolean parentVisible, List<Target> out,
@@ -1754,6 +1785,149 @@ public final class GboardFrostedGlassRuntime {
         }
     }
 
+
+    /**
+     * iPhone-style key volume as a view overlay: top highlight, bottom inner
+     * shadow and a lit rim over the theme keycap. Overlay (not a background
+     * wrap) so theme fills, state lists, labels and the opacity pass keep
+     * working untouched; removed on disable and pruned when views recycle.
+     * Pure local rendering; drawing failures are swallowed per frame.
+     */
+    private static void ensureKeyChrome(View view, State state) {
+        try {
+            if (view.getWidth() <= 0 || view.getHeight() <= 0) return;
+            IPhoneKeyChrome chrome = state.keyChromes.get(view);
+            if (chrome == null) {
+                chrome = new IPhoneKeyChrome();
+                state.keyChromes.put(view, chrome);
+                view.getOverlay().add(chrome);
+            }
+            Rect bounds = new Rect(0, 0, view.getWidth(), view.getHeight());
+            if (!bounds.equals(chrome.getBounds())) {
+                chrome.setBounds(bounds);
+                view.invalidate();
+            }
+        } catch (Throwable ignored) {
+            // Decoration only; the stock keycap stays.
+        }
+    }
+
+    private static void pruneKeyChromes(State state) {
+        if (state.keyChromes.isEmpty()) return;
+        Map<View, Boolean> live = new IdentityHashMap<>();
+        for (Target target : state.targets) {
+            if ((target.kinds & (TARGET_KEY | TARGET_ACTION_KEY)) == 0
+                    || (target.kinds & TARGET_IDLE_FILL) != 0) continue;
+            View view = target.view.get();
+            if (view != null) live.put(view, Boolean.TRUE);
+        }
+        var entries = state.keyChromes.entrySet().iterator();
+        while (entries.hasNext()) {
+            Map.Entry<View, IPhoneKeyChrome> entry = entries.next();
+            if (live.containsKey(entry.getKey())) continue;
+            cleanupStep(() -> entry.getKey().getOverlay().remove(entry.getValue()));
+            cleanupStep(() -> entry.getKey().invalidate());
+            entries.remove();
+        }
+    }
+
+    private static void restoreKeyChromes(State state) {
+        if (state.keyChromes.isEmpty()) return;
+        for (Map.Entry<View, IPhoneKeyChrome> entry : state.keyChromes.entrySet()) {
+            cleanupStep(() -> entry.getKey().getOverlay().remove(entry.getValue()));
+            cleanupStep(() -> entry.getKey().invalidate());
+        }
+        state.keyChromes.clear();
+    }
+
+    static final class IPhoneKeyChrome extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int alpha = OPAQUE;
+
+        @Override public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            if (bounds.isEmpty()) return;
+            try {
+                float density = Math.max(1f, bounds.width() / 36f);
+                // Inset to the keycap itself: Gboard key views carry a small
+                // touch margin around the visible cap.
+                float insetX = Math.min(2.2f * density, bounds.width() * 0.06f);
+                float insetY = Math.min(2.6f * density, bounds.height() * 0.08f);
+                RectF rect = new RectF(bounds.left + insetX, bounds.top + insetY,
+                        bounds.right - insetX, bounds.bottom - insetY);
+                if (rect.width() <= 4 || rect.height() <= 4) return;
+                float radius = Math.min(rect.height() * 0.30f, 11f * density);
+                Path path = new Path();
+                path.addRoundRect(rect, radius, radius, Path.Direction.CW);
+                int saved = canvas.save();
+                try {
+                    canvas.clipPath(path);
+                    // Convex face: light falls from the top, depth gathers below.
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
+                            new int[]{Color.argb(scale(52), 255, 255, 255),
+                                    Color.argb(scale(14), 255, 255, 255),
+                                    Color.argb(0, 255, 255, 255),
+                                    Color.argb(scale(30), 0, 0, 0),
+                                    Color.argb(scale(64), 0, 0, 0)},
+                            new float[]{0f, 0.30f, 0.55f, 0.86f, 1f},
+                            Shader.TileMode.CLAMP));
+                    canvas.drawRect(rect, paint);
+                    // Specular band right under the top edge.
+                    paint.setShader(new LinearGradient(0, rect.top, 0,
+                            rect.top + rect.height() * 0.34f,
+                            Color.argb(scale(58), 255, 255, 255),
+                            Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP));
+                    canvas.drawRect(rect.left, rect.top, rect.right,
+                            rect.top + rect.height() * 0.34f, paint);
+                    paint.setShader(null);
+                } finally {
+                    canvas.restoreToCount(saved);
+                }
+                // Lit rim: bright top edge fading to a dark bottom edge is what
+                // makes the cap read as a raised physical key.
+                RectF rim = new RectF(rect);
+                rim.inset(0.6f * density, 0.6f * density);
+                Path rimPath = new Path();
+                rimPath.addRoundRect(rim, radius, radius, Path.Direction.CW);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(1.1f * density);
+                paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
+                        new int[]{Color.argb(scale(185), 255, 255, 255),
+                                Color.argb(scale(70), 255, 255, 255),
+                                Color.argb(scale(28), 0, 0, 0),
+                                Color.argb(scale(96), 0, 0, 0)},
+                        new float[]{0f, 0.28f, 0.74f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawPath(rimPath, paint);
+                paint.setShader(null);
+            } catch (Throwable ignored) {
+                // Chrome is decoration; it must never break a keyboard frame.
+            }
+        }
+
+        private int scale(int value) {
+            return Math.round(value * alpha / (float) OPAQUE);
+        }
+
+        @Override public void setAlpha(int alpha) {
+            this.alpha = Math.max(0, Math.min(OPAQUE, alpha));
+            invalidateSelf();
+        }
+
+        @Override public int getAlpha() {
+            return alpha;
+        }
+
+        @Override public void setColorFilter(android.graphics.ColorFilter colorFilter) {
+            paint.setColorFilter(colorFilter);
+            invalidateSelf();
+        }
+
+        @Override public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
+        }
+    }
+
     private static void applyKeyOpacity(View view, Drawable source, State state) {
         Drawable target = opacityTarget(source);
         if (target == null) return;
@@ -1892,6 +2066,7 @@ public final class GboardFrostedGlassRuntime {
 
     private static void restoreLocalBackground(State state) {
         restoreGlassChrome(state);
+        restoreKeyChromes(state);
         restoreKeyOpacity(state);
         state.margin = null;
         state.navigation.clear();
@@ -2268,6 +2443,8 @@ public final class GboardFrostedGlassRuntime {
         int radiusPx;
         int customOpacity;
         int customKeyOpacity = -1;
+        int blurStrength;
+        final Map<View, IPhoneKeyChrome> keyChromes = new WeakHashMap<>();
         int localRadiusPx;
         GboardFrostedGlassShape localShape;
         GboardFrostedGlassShape windowShape;
@@ -2285,7 +2462,7 @@ public final class GboardFrostedGlassRuntime {
         View chromeView;
         Drawable chromeOriginal;
         Drawable chromeCombined;
-        ColorOsGlassChrome chromeDrawable;
+        IPhoneGlassChrome chromeDrawable;
         boolean windowBackgroundChanged;
         boolean windowBlurApplied;
         Drawable originalWindowBackground;
