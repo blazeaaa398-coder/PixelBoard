@@ -24,8 +24,8 @@ public final class GboardFrostedGlassSettings {
     public static final String TRANSPARENCY_MODE_THEME = "theme";
     public static final String TRANSPARENCY_MODE_CUSTOM = "custom";
     public static final int DEFAULT_CUSTOM_OPACITY = 45;
-    public static final int DEFAULT_KEY_CUSTOM_OPACITY = 25;
-    // 0 is clear iPhone-style glass (no blur); 100 is maximum frost.
+    public static final int DEFAULT_KEY_CUSTOM_OPACITY = 20;
+    // 0 is least blur; the panel veil stays frosted. 100 is maximum frost.
     public static final int MIN_BLUR_STRENGTH = 0;
     public static final int MAX_BLUR_STRENGTH = 100;
     public static final int MIN_BLUR_RADIUS_PX = 0;

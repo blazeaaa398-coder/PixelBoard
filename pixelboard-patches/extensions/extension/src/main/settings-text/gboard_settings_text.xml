@@ -3027,10 +3027,10 @@
         <translation locale="en">Custom transparency</translation>
     </string>
     <string name="gboard_patches_frosted_glass_radius_hint">
-        <translation locale="en">Enter strength 0-100 (0 = clear glass)</translation>
+        <translation locale="en">Enter strength 0-100</translation>
     </string>
     <string name="gboard_patches_frosted_glass_radius_summary">
-        <translation locale="en">0 is clear iPhone-style glass, 100 is maximum frost. Keys and panel keep their volume at every value.</translation>
+        <translation locale="en">Higher is more frosted. The board stays frosted like a ColorOS tile at every value; keys stay flat.</translation>
     </string>
     <string name="gboard_patches_frosted_glass_radius_title">
         <translation locale="en">Blur strength</translation>
@@ -3045,7 +3045,7 @@
         <translation locale="en">Appearance</translation>
     </string>
     <string name="gboard_patches_frosted_glass_summary">
-        <translation locale="en">iPhone-style volumetric keys and glass panel, from clear to frosted.</translation>
+        <translation locale="en">Frosted ColorOS-style glass board with a thin rim; keys stay flat.</translation>
     </string>
     <string name="gboard_patches_frosted_glass_title">
         <translation locale="en">Frosted Glass</translation>
@@ -3054,7 +3054,7 @@
         <translation locale="en">Custom</translation>
     </string>
     <string name="gboard_patches_frosted_glass_transparency_help_summary">
-        <translation locale="en">iPhone look: Background transparency Custom about 45%, Key transparency Custom about 25%, Blur strength 0 for clear glass or 55-80 for frosted glass. Official themes are opaque by default, so Custom is needed to see through the panel.</translation>
+        <translation locale="en">ColorOS tile look: Background transparency Custom about 45%, Key transparency Custom about 20%, Blur strength 55-80 for frosted glass. Official themes are opaque by default, so Custom is needed to see through the panel.</translation>
     </string>
     <string name="gboard_patches_frosted_glass_transparency_help_title">
         <translation locale="en">Background transparency and blur</translation>

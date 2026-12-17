@@ -104,3 +104,13 @@ Key overlay cut to near-flat: face gradient alphas 52/64 -> 10/10,
 specular band removed, rim 185/96 -> 38/20 at 0.7dp, corner radius
 reduced. Panel tray and 0-100 blur unchanged. Local rendering only,
 no new network/clipboard/identifier code, no new permissions.
+
+## 1.5.0 Keys reverted, ColorOS frosted board, thinner rim (2026-12-17)
+Device verdict: iPhone volumetric keys very bad. Key overlay removed
+entirely, keys are flat stock again as before 1.4.8. Panel chrome back
+to ColorOS 17 folder-tile/notification frosted look: milky veil always
+present (26 + 0.45*blurStrength alpha, never plain transparency),
+sheen/top band restored, rim thinned 1.5dp -> 0.8dp, bevel 1dp -> 0.6dp,
+top radius 22dp -> 14dp. Key transparency default back to 20%.
+Local rendering only, no new network/clipboard/identifier code, no new
+permissions. Not device-tested by BOS yet.
