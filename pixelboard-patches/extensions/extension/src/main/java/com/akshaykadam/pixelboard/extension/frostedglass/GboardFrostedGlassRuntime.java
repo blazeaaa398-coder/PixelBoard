@@ -1101,8 +1101,8 @@ public final class GboardFrostedGlassRuntime {
         private final Rect marginHole = new Rect();
 
         ThemeBlurBackground(Drawable theme, Drawable blur, int blurStrength) {
-            super(theme == null ? new Drawable[]{blur, new ColorOsGlassChrome(blurStrength)}
-                    : new Drawable[]{theme, blur, new ColorOsGlassChrome(blurStrength)}, blur);
+            super(theme == null ? new Drawable[]{blur, new TelegramGlassChrome(blurStrength)}
+                    : new Drawable[]{theme, blur, new TelegramGlassChrome(blurStrength)}, blur);
             this.theme = theme;
         }
 
@@ -1115,7 +1115,7 @@ public final class GboardFrostedGlassRuntime {
             setLayerInset(getNumberOfLayers() - 2, shape.bounds.left, shape.bounds.top,
                     width - shape.bounds.right, height - shape.bounds.bottom);
             Drawable last = getDrawable(getNumberOfLayers() - 1);
-            if (last instanceof ColorOsGlassChrome glass) {
+            if (last instanceof TelegramGlassChrome glass) {
                 glass.setShape(shape);
                 glass.setBlurStrength(blurStrength);
             }
@@ -1166,19 +1166,19 @@ public final class GboardFrostedGlassRuntime {
 
 
     /**
-     * ColorOS 17 frosted tile chrome, drawn over the blurred/translucent panel
-     * and under the keys: a milky frost veil (never plain transparency), a
-     * diagonal sheen, a thin lit rim and depth at the bottom edge, like the
-     * ColorOS folder tile / notification. Keys stay flat stock, no overlay.
-     * Pure local rendering, no new data access.
+     * Telegram bottom-bar glass chrome, drawn over the blurred/translucent
+     * panel and under the keys: a tinted frosted fill (deep blue-grey in the
+     * dark theme, milky white in the light theme, like Telegram's floating
+     * tab bar), a soft top sheen, a thin lit rim and depth at the bottom
+     * edge. Keys stay flat stock, no overlay. Pure local rendering.
      */
-    static final class ColorOsGlassChrome extends Drawable {
+    static final class TelegramGlassChrome extends Drawable {
         private GboardFrostedGlassShape shape;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int alpha = OPAQUE;
         private int blurStrength;
 
-        ColorOsGlassChrome(int blurStrength) {
+        TelegramGlassChrome(int blurStrength) {
             this.blurStrength = Math.max(0, Math.min(100, blurStrength));
         }
 
@@ -1207,7 +1207,7 @@ public final class GboardFrostedGlassRuntime {
                 // A docked keyboard is square at the bottom; the tile look lives on the
                 // top edge, so give square top corners a small radius for the rim only.
                 if (radii[0] == 0 && radii[2] == 0) {
-                    float r = 14f * density;
+                    float r = 26f * density;
                     radii[0] = radii[1] = radii[2] = radii[3] = r;
                 }
                 Path path = new Path();
@@ -1215,30 +1215,38 @@ public final class GboardFrostedGlassRuntime {
                 int saved = canvas.save();
                 try {
                     canvas.clipPath(path);
-                    // Diagonal sheen: light from the top-left, depth at the bottom.
+                    boolean dark = (android.content.res.Resources.getSystem()
+                            .getConfiguration().uiMode
+                            & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                            == android.content.res.Configuration.UI_MODE_NIGHT_YES;
                     paint.setStyle(Paint.Style.FILL);
-                    // Frost veil: always milky like a ColorOS tile, stronger
-                    // with blur strength; never plain transparency, even on
-                    // the opacity-only fallback path.
-                    paint.setShader(null);
-                    paint.setColor(Color.argb(scale(26 + Math.round(blurStrength * 0.45f)),
-                            255, 255, 255));
+                    // Tinted frosted fill like Telegram's bar: deep blue-grey
+                    // in dark, milky white in light; stronger with blur.
+                    int fillAlpha = scale((dark ? 64 : 84) + Math.round(blurStrength * 0.55f));
+                    paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
+                            dark ? new int[]{Color.argb(fillAlpha, 46, 64, 82),
+                                    Color.argb(fillAlpha, 34, 48, 64),
+                                    Color.argb(fillAlpha, 26, 38, 52)}
+                                 : new int[]{Color.argb(fillAlpha, 255, 255, 255),
+                                    Color.argb(fillAlpha, 246, 249, 252),
+                                    Color.argb(fillAlpha, 233, 239, 245)},
+                            new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
                     canvas.drawRect(rect, paint);
-                    paint.setShader(new LinearGradient(rect.left, rect.top,
-                            rect.right, rect.bottom,
-                            new int[]{Color.argb(scale(52), 255, 255, 255),
-                                    Color.argb(scale(20), 255, 255, 255),
-                                    Color.argb(0, 255, 255, 255),
-                                    Color.argb(scale(34), 0, 0, 0)},
-                            new float[]{0f, 0.32f, 0.62f, 1f}, Shader.TileMode.CLAMP));
-                    canvas.drawRect(rect, paint);
-                    // Bright band under the top edge, like light catching the tile rim.
+                    // Soft sheen under the top edge, light catching the bar.
                     paint.setShader(new LinearGradient(0, rect.top, 0,
-                            rect.top + rect.height() * 0.16f,
-                            Color.argb(scale(64), 255, 255, 255),
+                            rect.top + rect.height() * 0.14f,
+                            Color.argb(scale(dark ? 42 : 80), 255, 255, 255),
                             Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP));
                     canvas.drawRect(rect.left, rect.top, rect.right,
-                            rect.top + rect.height() * 0.16f, paint);
+                            rect.top + rect.height() * 0.14f, paint);
+                    // Depth at the bottom edge.
+                    paint.setShader(new LinearGradient(0,
+                            rect.bottom - rect.height() * 0.18f, 0, rect.bottom,
+                            Color.argb(0, 0, 0, 0),
+                            Color.argb(scale(dark ? 36 : 20), 10, 18, 28),
+                            Shader.TileMode.CLAMP));
+                    canvas.drawRect(rect.left, rect.bottom - rect.height() * 0.18f,
+                            rect.right, rect.bottom, paint);
                     paint.setShader(null);
                 } finally {
                     canvas.restoreToCount(saved);
@@ -1252,10 +1260,10 @@ public final class GboardFrostedGlassRuntime {
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(0.8f * density);
                 paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                        new int[]{Color.argb(scale(205), 255, 255, 255),
-                                Color.argb(scale(84), 255, 255, 255),
+                        new int[]{Color.argb(scale(150), 255, 255, 255),
+                                Color.argb(scale(64), 255, 255, 255),
                                 Color.argb(scale(52), 255, 255, 255),
-                                Color.argb(scale(118), 255, 255, 255)},
+                                Color.argb(scale(88), 255, 255, 255)},
                         new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawPath(rimPath, paint);
                 // Inner bevel, a second faint edge inside the rim.
@@ -1320,7 +1328,7 @@ public final class GboardFrostedGlassRuntime {
             restoreGlassChrome(state);
             GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, original);
             if (shape == null) return;
-            ColorOsGlassChrome chrome = new ColorOsGlassChrome(state.blurStrength);
+            TelegramGlassChrome chrome = new TelegramGlassChrome(state.blurStrength);
             chrome.setShape(shape);
             LayerDrawable combined = original == null
                     ? new LayerDrawable(new Drawable[]{chrome})
@@ -2313,7 +2321,7 @@ public final class GboardFrostedGlassRuntime {
         View chromeView;
         Drawable chromeOriginal;
         Drawable chromeCombined;
-        ColorOsGlassChrome chromeDrawable;
+        TelegramGlassChrome chromeDrawable;
         boolean windowBackgroundChanged;
         boolean windowBlurApplied;
         Drawable originalWindowBackground;
