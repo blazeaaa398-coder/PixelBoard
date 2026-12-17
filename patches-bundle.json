@@ -1,7 +1,7 @@
 {
-  "version": "1.4.3",
-  "created_at": "2026-12-17T08:17:38",
-  "description": "BOS fork v1.4.3: AI Writing Tools, Advanced Voice Typing and Signature Bypass patches default off; in-app AI/voice settings default off; forged consent writing removed; clipboard retention back to 1 hour; manual updater points to BOS fork with no APK install flow.",
-  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.4.3/patches-1.4.3.mpp",
+  "version": "1.4.4",
+  "created_at": "2026-12-17T20:11:35Z",
+  "description": "BOS fork v1.4.4: adds Frosted Glass + Rounded Keyboard Panel (Gboard 18.8.3, default off, local only) ported from jasonwu1994/Gboard-patches; AI Writing Tools, Advanced Voice Typing and Signature Bypass default off; forged consent removed; clipboard retention 1 hour; manual updater only, auto check off.",
+  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.4.4/patches-1.4.4.mpp",
   "signature_download_url": ""
 }
