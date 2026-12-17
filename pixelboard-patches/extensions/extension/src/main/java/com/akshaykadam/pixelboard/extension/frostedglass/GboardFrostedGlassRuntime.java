@@ -1224,15 +1224,26 @@ public final class GboardFrostedGlassRuntime {
                     // in dark; in light a grey-blue board (Apple-style) so the
                     // flat white stock keys separate from it instead of
                     // white-on-white. Stronger with blur.
-                    int fillAlpha = scale((dark ? 64 : 112) + Math.round(blurStrength * 0.55f));
+                    // Matte, not see-through: in the light theme the board is
+                    // a dense milky-white frost (white keys still separate
+                    // against the grey-blue bottom), in the dark theme a
+                    // denser blue-grey frost. Blur adds frost, never clarity.
+                    int fillAlpha = scale(Math.min(238,
+                            (dark ? 96 : 178) + Math.round(blurStrength * 0.62f)));
                     paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
                             dark ? new int[]{Color.argb(fillAlpha, 46, 64, 82),
                                     Color.argb(fillAlpha, 34, 48, 64),
                                     Color.argb(fillAlpha, 26, 38, 52)}
-                                 : new int[]{Color.argb(fillAlpha, 244, 247, 250),
-                                    Color.argb(fillAlpha, 230, 237, 244),
-                                    Color.argb(fillAlpha, 216, 226, 235)},
+                                 : new int[]{Color.argb(fillAlpha, 252, 253, 255),
+                                    Color.argb(fillAlpha, 242, 246, 250),
+                                    Color.argb(fillAlpha, 224, 232, 240)},
                             new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+                    canvas.drawRect(rect, paint);
+                    // Milky matte veil over the whole board: this is what
+                    // makes it read as frosted glass instead of tinted
+                    // transparency, strongest in the light theme.
+                    paint.setShader(null);
+                    paint.setColor(Color.argb(scale(dark ? 16 : 64), 255, 255, 255));
                     canvas.drawRect(rect, paint);
                     // Soft sheen under the top edge, light catching the bar.
                     paint.setShader(new LinearGradient(0, rect.top, 0,
@@ -1249,6 +1260,42 @@ public final class GboardFrostedGlassRuntime {
                             Shader.TileMode.CLAMP));
                     canvas.drawRect(rect.left, rect.bottom - rect.height() * 0.18f,
                             rect.right, rect.bottom, paint);
+                    // Edge refraction (lens bend) imitation: the board is a
+                    // cross-window blur, so the backdrop cannot be sampled
+                    // here; instead the rim bends light the way a glass
+                    // edge does - a bright inner band just inside the rim,
+                    // a darker bend line inside it, cool/warm chromatic
+                    // fringes on the sides and specular corner glints.
+                    // Stronger in the dark theme, softer on matte white.
+                    float edge = 13f * density;
+                    // Cool fringe on the left edge, warm on the right.
+                    paint.setShader(new LinearGradient(rect.left, 0, rect.left + edge, 0,
+                            Color.argb(scale(dark ? 74 : 66), 150, 205, 255),
+                            Color.argb(0, 150, 205, 255), Shader.TileMode.CLAMP));
+                    canvas.drawRect(rect.left, rect.top, rect.left + edge, rect.bottom, paint);
+                    paint.setShader(new LinearGradient(rect.right, 0, rect.right - edge, 0,
+                            Color.argb(scale(dark ? 58 : 52), 255, 214, 170),
+                            Color.argb(0, 255, 214, 170), Shader.TileMode.CLAMP));
+                    canvas.drawRect(rect.right - edge, rect.top, rect.right, rect.bottom, paint);
+                    // Bright bend band just inside the top rim.
+                    paint.setShader(new LinearGradient(0, rect.top, 0, rect.top + edge,
+                            Color.argb(scale(dark ? 96 : 88), 255, 255, 255),
+                            Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP));
+                    canvas.drawRect(rect.left, rect.top, rect.right, rect.top + edge, paint);
+                    // Darker bend line inside the band, so the edge reads
+                    // as thickness, not a flat outline.
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(5f * density);
+                    paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
+                            Color.argb(scale(dark ? 44 : 30), 20, 34, 52),
+                            Color.argb(scale(dark ? 60 : 42), 20, 34, 52),
+                            Shader.TileMode.CLAMP));
+                    RectF bend = new RectF(rect);
+                    bend.inset(4.5f * density, 4.5f * density);
+                    Path bendPath = new Path();
+                    bendPath.addRoundRect(bend, radii, Path.Direction.CW);
+                    canvas.drawPath(bendPath, paint);
+                    paint.setStyle(Paint.Style.FILL);
                     paint.setShader(null);
                 } finally {
                     canvas.restoreToCount(saved);
@@ -1268,6 +1315,23 @@ public final class GboardFrostedGlassRuntime {
                                 Color.argb(scale(88), 255, 255, 255)},
                         new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawPath(rimPath, paint);
+                // Chromatic split: a cool line just outside the rim and a
+                // warm line just inside it, like light dispersing at a
+                // glass edge. Kept thin so it never looks like an outline.
+                RectF cool = new RectF(rect);
+                cool.inset(0.1f * density, 0.1f * density);
+                Path coolPath = new Path();
+                coolPath.addRoundRect(cool, radii, Path.Direction.CW);
+                paint.setStrokeWidth(0.7f * density);
+                paint.setShader(null);
+                paint.setColor(Color.argb(scale(92), 150, 210, 255));
+                canvas.drawPath(coolPath, paint);
+                RectF warm = new RectF(rect);
+                warm.inset(1.1f * density, 1.1f * density);
+                Path warmPath = new Path();
+                warmPath.addRoundRect(warm, radii, Path.Direction.CW);
+                paint.setColor(Color.argb(scale(64), 255, 216, 175));
+                canvas.drawPath(warmPath, paint);
                 // Inner bevel, a second faint edge inside the rim.
                 RectF bevel = new RectF(rect);
                 bevel.inset(1.6f * density, 1.6f * density);
@@ -2160,17 +2224,34 @@ public final class GboardFrostedGlassRuntime {
                 // InputView.a() can re-enable its stock opaque nav paint after a
                 // palette/inset refresh. Reassert ownership before each glass draw.
                 if (!target.willNotDraw()) target.setWillNotDraw(true);
-                if (theme instanceof GradientDrawable && !java.util.Objects.equals(color, nextColor)) {
-                    ((GradientDrawable) tint).setColor(nextColor);
-                    color = nextColor;
-                } else if (theme instanceof ColorDrawable c
-                        && ((ColorDrawable) tint).getColor() != c.getColor()) {
-                    ((ColorDrawable) tint).setColor(c.getColor());
+                // The nav-padding strip takes the board's matte bottom
+                // color, never the stock theme color: on Android 17 this
+                // overlay is the strip the user sees, and the stock light
+                // theme color showed as a separate white band under the
+                // board no matter what. Alpha stays matte-dense so the
+                // strip merges with the frosted board above it.
+                boolean darkStrip = (android.content.res.Resources.getSystem()
+                        .getConfiguration().uiMode
+                        & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                        == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+                int stripAlpha = Math.max(theme.getAlpha(), darkStrip ? 205 : 225);
+                int stripColor = darkStrip ? Color.argb(stripAlpha, 26, 38, 52)
+                        : Color.argb(stripAlpha, 224, 232, 240);
+                if (tint instanceof GradientDrawable g) {
+                    if (color == null || color.getDefaultColor() != stripColor) {
+                        g.setColor(stripColor);
+                        color = android.content.res.ColorStateList.valueOf(stripColor);
+                    }
+                } else if (tint instanceof ColorDrawable c
+                        && c.getColor() != stripColor) {
+                    c.setColor(stripColor);
                 }
-                if (tint.getAlpha() != theme.getAlpha()) setSurfaceAlpha(tint, theme.getAlpha());
-                // ConstantState does not retain the live filter applied by Gboard's
-                // theme renderer; base RGB alone can differ from the visible panel.
-                if (tint.getColorFilter() != theme.getColorFilter()) tint.setColorFilter(theme.getColorFilter());
+                // GradientDrawable: color alpha carries the matte density.
+                // ColorDrawable: stripColor alpha already does; do not force opaque.
+                if (tint instanceof GradientDrawable && tint.getAlpha() != OPAQUE) {
+                    setSurfaceAlpha(tint, OPAQUE);
+                }
+                if (tint.getColorFilter() != null) tint.setColorFilter(null);
                 if (tint.isStateful()) {
                     // View returns the same array until its drawable state is refreshed.
                     int[] nextState = root.getDrawableState();
