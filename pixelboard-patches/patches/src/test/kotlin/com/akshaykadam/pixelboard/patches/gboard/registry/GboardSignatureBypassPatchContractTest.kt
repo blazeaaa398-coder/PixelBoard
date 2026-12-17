@@ -20,7 +20,7 @@ class GboardSignatureBypassPatchContractTest {
         val patch = gboardSignatureBypassPatch
         assertEquals("Add Gboard Signature Bypass", patch.name)
         assertEquals(SIGNATURE_BYPASS_DESCRIPTION, patch.description)
-        assertTrue(patch.default)
+        assertFalse(patch.default) // BOS privacy: default off
         assertTrue(patch.options.isEmpty())
         assertEquals(1, patch.dependencies.size)
         assertSame(gboardSignatureBypassBytecodePatch, patch.dependencies.single())
@@ -41,7 +41,7 @@ class GboardSignatureBypassPatchContractTest {
         }
         assertEquals(1, signatureRows.size)
         val row = signatureRows.single()
-        assertTrue(row.get("use").asBoolean)
+        assertFalse(row.get("use").asBoolean) // BOS privacy: default off
         assertEquals(SIGNATURE_BYPASS_DESCRIPTION, row.get("description").asString)
         val packages = row.getAsJsonObject("compatiblePackages")
         assertEquals(setOf(GBOARD_PACKAGE), packages.keySet())

@@ -3,6 +3,7 @@ package com.akshaykadam.pixelboard.patches.gboard.registry
 import com.google.gson.JsonParser
 import com.akshaykadam.pixelboard.patches.gboard.shared.generated.GboardTargetAdmission
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,7 +50,7 @@ class GboardPublishedPatchCatalogContractTest {
         val aiWriting = patches.single { patch ->
             patch.get("name").asString == "AI Writing Tools"
         }
-        assertTrue(aiWriting.get("use").asBoolean)
+        assertFalse(aiWriting.get("use").asBoolean) // BOS privacy: default off
         assertEquals(
             listOf(
                 "18.0.3.954559732-release-arm64-v8a",

@@ -61,13 +61,13 @@ class GboardClipboardRecentLimitPatchSourceTest {
     }
 
     @Test
-    fun `default retention patch makes Gboard's unset retention 24 hours`() {
+    fun `default retention patch keeps Gboard's unset retention at 1 hour`() {
         val source = read(
             "patches/src/main/kotlin/com/akshaykadam/pixelboard/patches/gboard/" +
                 "features/clipboard/GboardClipboardDefaultRetentionPatch.kt",
         )
         assertTrue(source.contains("private const val STOCK_DEFAULT_RETENTION_HOURS = \"1\""))
-        assertTrue(source.contains("private const val DEFAULT_RETENTION_HOURS = \"24\""))
+        assertTrue(source.contains("private const val DEFAULT_RETENTION_HOURS = \"1\""))
         assertTrue(source.contains("private const val CLIPBOARD_HISTORY_RETENTION_KEY = 0x7f140914"))
         assertTrue(source.contains("private const val CLIPBOARD_HISTORY_RETENTION_KEY_1863 = 0x7f1408fb"))
         assertTrue(source.contains("CLIPBOARD_RETENTION_GETTER_1863"))

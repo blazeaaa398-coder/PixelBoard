@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,7 +25,7 @@ class GboardAdvancedVoicePatchContractTest {
 
         assertEquals(1, rows.size)
         val row = rows.single()
-        assertTrue(row.get("use").asBoolean)
+        assertFalse(row.get("use").asBoolean) // BOS privacy: default off
         val compatiblePackages = row.getAsJsonObject("compatiblePackages")
         assertEquals(setOf(GBOARD_PACKAGE), compatiblePackages.keySet())
         assertEquals(

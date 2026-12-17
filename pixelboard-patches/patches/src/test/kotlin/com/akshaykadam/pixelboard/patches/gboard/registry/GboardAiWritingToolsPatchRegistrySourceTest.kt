@@ -87,7 +87,7 @@ class GboardAiWritingToolsPatchRegistrySourceTest {
         val writingTools = patches.single { patch ->
             patch.get("name").asString == "AI Writing Tools"
         }
-        assertTrue(writingTools.get("use").asBoolean)
+        assertFalse(writingTools.get("use").asBoolean) // BOS privacy: default off
         assertTrue(writingTools.getAsJsonArray("dependencies").isEmpty)
         assertEquals(
             listOf(
