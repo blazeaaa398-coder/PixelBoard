@@ -3030,7 +3030,7 @@
         <translation locale="en">Enter strength 0-100</translation>
     </string>
     <string name="gboard_patches_frosted_glass_radius_summary">
-        <translation locale="en">Higher is more frosted. The board stays frosted like a ColorOS tile at every value; keys stay flat.</translation>
+        <translation locale="en">Higher is more frosted. The board stays frosted like a Telegram bar at every value; keys stay flat.</translation>
     </string>
     <string name="gboard_patches_frosted_glass_radius_title">
         <translation locale="en">Blur strength</translation>
@@ -3054,7 +3054,7 @@
         <translation locale="en">Custom</translation>
     </string>
     <string name="gboard_patches_frosted_glass_transparency_help_summary">
-        <translation locale="en">ColorOS tile look: Background transparency Custom about 45%, Key transparency Custom about 20%, Blur strength 55-80 for frosted glass. Official themes are opaque by default, so Custom is needed to see through the panel.</translation>
+        <translation locale="en">Telegram bar look: Background transparency Custom about 45%, Key transparency Custom about 20%, Blur strength 55-80 for frosted glass. Official themes are opaque by default, so Custom is needed to see through the panel.</translation>
     </string>
     <string name="gboard_patches_frosted_glass_transparency_help_title">
         <translation locale="en">Background transparency and blur</translation>
