@@ -122,3 +122,14 @@ tinted frosted fill (deep blue-grey gradient in dark theme, milky white in
 light, chosen by system night mode), soft top sheen, thinner/softer rim,
 26dp pill-like top radius, bottom depth. Keys remain flat stock, untouched.
 Local rendering only; no new network/clipboard/identifier code or permissions.
+
+## 1.5.2 Light board contrast + bottom strip (2026-12-17)
+Device verdict on 1.5.1: dark board good; in light theme the flat white
+keys merged into the milky-white board and a white band showed below the
+keyboard. Light board gradient is now Apple-style grey-blue
+(244,247,250 -> 230,237,244 -> 216,226,235) with denser fill and softer
+top sheen, so white stock keys separate; keys themselves untouched, no
+volume/shine overlay. The seamless nav strip now takes the board's bottom
+color (light 216,226,235 / dark 26,38,52) at panel alpha instead of the
+stock theme color, so it merges with the board. Local rendering only; no
+new network/clipboard/identifier code or permissions. Not device-tested.

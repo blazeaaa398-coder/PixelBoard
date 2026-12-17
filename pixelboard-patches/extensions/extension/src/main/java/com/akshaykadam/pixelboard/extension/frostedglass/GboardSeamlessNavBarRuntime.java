@@ -99,8 +99,9 @@ public final class GboardSeamlessNavBarRuntime {
             int divider = fields.divider.getInt(original);
             boolean light = fields.light.getBoolean(original);
             if (state.windowStripAlpha >= 0) {
-                nav = translucent(nav, state.windowStripAlpha);
-                divider = translucent(divider, state.windowStripAlpha);
+                // Paint the strip the board's bottom color so it merges with
+                // the frosted panel instead of showing as a white band.
+                nav = divider = boardStripColor(window, state.windowStripAlpha);
             } else {
                 nav = divider = Color.TRANSPARENT;
                 light = dayIcons(window, light);
@@ -159,8 +160,8 @@ public final class GboardSeamlessNavBarRuntime {
             State state = stateFor(window);
             state.windowStripAlpha = alpha;
             acquire(window, state);
-            applyWindow(window, state, translucent(stockNav(state), alpha),
-                    translucent(stockDivider(state), alpha), stockLightIcons(state));
+            int strip = boardStripColor(window, alpha);
+            applyWindow(window, state, strip, strip, stockLightIcons(state));
             return true;
         } catch (Throwable ignored) {
             restore(window);
@@ -184,6 +185,18 @@ public final class GboardSeamlessNavBarRuntime {
 
     private static int translucent(int color, int alpha) {
         return Color.alpha(color) == 255 ? (color & 0x00ffffff) | (alpha << 24) : color;
+    }
+
+    /**
+     * Bottom color of the frosted board gradient (TelegramGlassChrome):
+     * deep blue-grey in dark, grey-blue in light. The nav strip takes this
+     * color at the panel alpha so no separate white band shows under the keys.
+     * Local rendering only.
+     */
+    private static int boardStripColor(Window window, int alpha) {
+        boolean dark = (window.getContext().getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        return dark ? Color.argb(alpha, 26, 38, 52) : Color.argb(alpha, 216, 226, 235);
     }
 
     private static int stockNav(State state) throws ReflectiveOperationException {

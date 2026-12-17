@@ -1221,21 +1221,23 @@ public final class GboardFrostedGlassRuntime {
                             == android.content.res.Configuration.UI_MODE_NIGHT_YES;
                     paint.setStyle(Paint.Style.FILL);
                     // Tinted frosted fill like Telegram's bar: deep blue-grey
-                    // in dark, milky white in light; stronger with blur.
-                    int fillAlpha = scale((dark ? 64 : 84) + Math.round(blurStrength * 0.55f));
+                    // in dark; in light a grey-blue board (Apple-style) so the
+                    // flat white stock keys separate from it instead of
+                    // white-on-white. Stronger with blur.
+                    int fillAlpha = scale((dark ? 64 : 112) + Math.round(blurStrength * 0.55f));
                     paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
                             dark ? new int[]{Color.argb(fillAlpha, 46, 64, 82),
                                     Color.argb(fillAlpha, 34, 48, 64),
                                     Color.argb(fillAlpha, 26, 38, 52)}
-                                 : new int[]{Color.argb(fillAlpha, 255, 255, 255),
-                                    Color.argb(fillAlpha, 246, 249, 252),
-                                    Color.argb(fillAlpha, 233, 239, 245)},
+                                 : new int[]{Color.argb(fillAlpha, 244, 247, 250),
+                                    Color.argb(fillAlpha, 230, 237, 244),
+                                    Color.argb(fillAlpha, 216, 226, 235)},
                             new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
                     canvas.drawRect(rect, paint);
                     // Soft sheen under the top edge, light catching the bar.
                     paint.setShader(new LinearGradient(0, rect.top, 0,
                             rect.top + rect.height() * 0.14f,
-                            Color.argb(scale(dark ? 42 : 80), 255, 255, 255),
+                            Color.argb(scale(dark ? 42 : 48), 255, 255, 255),
                             Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP));
                     canvas.drawRect(rect.left, rect.top, rect.right,
                             rect.top + rect.height() * 0.14f, paint);
