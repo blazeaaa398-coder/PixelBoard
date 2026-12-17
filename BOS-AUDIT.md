@@ -133,3 +133,25 @@ volume/shine overlay. The seamless nav strip now takes the board's bottom
 color (light 216,226,235 / dark 26,38,52) at panel alpha instead of the
 stock theme color, so it merges with the board. Local rendering only; no
 new network/clipboard/identifier code or permissions. Not device-tested.
+
+## 1.5.3 Matte white board + edge refraction + strip fix (2026-12-18)
+Device verdict on 1.5.2: dark board good, light board too transparent to
+read as glass, white band below the keyboard stayed white no matter what.
+Root cause of the band: on Android 17 / API 37 the visible strip is the
+InputView nav-padding overlay (NavigationSurface), which took the stock
+theme color; the 1.5.2 window-strip color never reached it. Changes,
+local rendering only:
+- Light board is now matte: dense milky-white fill (alpha 178 + 0.62*blur,
+  capped 238) plus a white matte veil, gradient 252,253,255 ->
+  242,246,250 -> 224,232,240, so white stock keys still separate at the
+  grey-blue bottom. Dark fill denser too (96 + 0.62*blur).
+- Edge refraction chrome on the board rim in both themes: cool/warm
+  chromatic fringes on the sides, bright bend band inside the top rim,
+  darker bend line inside it, chromatic split lines around the rim.
+  Honest limit: the board is a cross-window blur, the backdrop cannot be
+  sampled in the chrome, so this is a lens-edge imitation, not true
+  backdrop refraction like the Instagram pill.
+- Nav strip (overlay and window paths) painted the matte board bottom
+  color at matte alpha (light 224,232,240 / dark 26,38,52), never stock
+  white. Keys remain flat stock, untouched.
+No new network/clipboard/identifier code or permissions. Not device-tested.
