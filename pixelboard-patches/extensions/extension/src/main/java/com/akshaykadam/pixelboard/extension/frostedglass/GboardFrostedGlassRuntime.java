@@ -1787,8 +1787,10 @@ public final class GboardFrostedGlassRuntime {
 
 
     /**
-     * iPhone-style key volume as a view overlay: top highlight, bottom inner
-     * shadow and a lit rim over the theme keycap. Overlay (not a background
+     * Near-flat iPhone-style key edge as a view overlay: only a whisper of
+     * top light and bottom shade over the theme keycap. Device feedback on
+     * 1.4.8: strong volume read as glossy pills, so no specular band and
+     * alphas are cut to a fraction. Overlay (not a background
      * wrap) so theme fills, state lists, labels and the opacity pass keep
      * working untouched; removed on disable and pruned when views recycle.
      * Pure local rendering; drawing failures are swallowed per frame.
@@ -1856,47 +1858,39 @@ public final class GboardFrostedGlassRuntime {
                 RectF rect = new RectF(bounds.left + insetX, bounds.top + insetY,
                         bounds.right - insetX, bounds.bottom - insetY);
                 if (rect.width() <= 4 || rect.height() <= 4) return;
-                float radius = Math.min(rect.height() * 0.30f, 11f * density);
+                float radius = Math.min(rect.height() * 0.22f, 8f * density);
                 Path path = new Path();
                 path.addRoundRect(rect, radius, radius, Path.Direction.CW);
                 int saved = canvas.save();
                 try {
                     canvas.clipPath(path);
-                    // Convex face: light falls from the top, depth gathers below.
+                    // Almost flat face: iOS keys are matte, not glossy. Just
+                    // enough gradient to separate cap from tray.
                     paint.setStyle(Paint.Style.FILL);
                     paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                            new int[]{Color.argb(scale(52), 255, 255, 255),
-                                    Color.argb(scale(14), 255, 255, 255),
+                            new int[]{Color.argb(scale(10), 255, 255, 255),
+                                    Color.argb(scale(3), 255, 255, 255),
                                     Color.argb(0, 255, 255, 255),
-                                    Color.argb(scale(30), 0, 0, 0),
-                                    Color.argb(scale(64), 0, 0, 0)},
-                            new float[]{0f, 0.30f, 0.55f, 0.86f, 1f},
+                                    Color.argb(scale(10), 0, 0, 0)},
+                            new float[]{0f, 0.35f, 0.65f, 1f},
                             Shader.TileMode.CLAMP));
                     canvas.drawRect(rect, paint);
-                    // Specular band right under the top edge.
-                    paint.setShader(new LinearGradient(0, rect.top, 0,
-                            rect.top + rect.height() * 0.34f,
-                            Color.argb(scale(58), 255, 255, 255),
-                            Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP));
-                    canvas.drawRect(rect.left, rect.top, rect.right,
-                            rect.top + rect.height() * 0.34f, paint);
                     paint.setShader(null);
                 } finally {
                     canvas.restoreToCount(saved);
                 }
-                // Lit rim: bright top edge fading to a dark bottom edge is what
-                // makes the cap read as a raised physical key.
+                // Hairline edge only: faint top light, faint bottom shade.
                 RectF rim = new RectF(rect);
                 rim.inset(0.6f * density, 0.6f * density);
                 Path rimPath = new Path();
                 rimPath.addRoundRect(rim, radius, radius, Path.Direction.CW);
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(1.1f * density);
+                paint.setStrokeWidth(0.7f * density);
                 paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                        new int[]{Color.argb(scale(185), 255, 255, 255),
-                                Color.argb(scale(70), 255, 255, 255),
-                                Color.argb(scale(28), 0, 0, 0),
-                                Color.argb(scale(96), 0, 0, 0)},
+                        new int[]{Color.argb(scale(38), 255, 255, 255),
+                                Color.argb(scale(14), 255, 255, 255),
+                                Color.argb(scale(8), 0, 0, 0),
+                                Color.argb(scale(20), 0, 0, 0)},
                         new float[]{0f, 0.28f, 0.74f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawPath(rimPath, paint);
                 paint.setShader(null);

@@ -1,7 +1,7 @@
 {
-  "version": "1.4.8",
-  "created_at": "2026-12-17T22:38:15",
-  "description": "BOS fork v1.4.8: iPhone-style volumetric keys and glass tray, blur strength 0 (clear) to 100 (max frost); AI/Voice/Signature Bypass default off.",
-  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.4.8/patches-1.4.8.mpp",
+  "version": "1.4.9",
+  "created_at": "2026-12-17T22:58:00",
+  "description": "BOS fork v1.4.9: keys flattened (1.4.8 volume rejected on device), iPhone glass tray, blur strength 0 (clear) to 100 (max frost); AI/Voice/Signature Bypass default off.",
+  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.4.9/patches-1.4.9.mpp",
   "signature_download_url": ""
 }

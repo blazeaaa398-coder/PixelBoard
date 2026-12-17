@@ -97,3 +97,10 @@ to frosted. Changes, all local rendering only:
   blur 55, background transparency 45%, key transparency 25%.
 No new network/clipboard/identifier code, no new permissions.
 Not device-tested by BOS yet.
+
+## 1.4.9 Keys flattened (2026-12-17)
+Device verdict on 1.4.8 volumetric keys: very bad, glossy pills.
+Key overlay cut to near-flat: face gradient alphas 52/64 -> 10/10,
+specular band removed, rim 185/96 -> 38/20 at 0.7dp, corner radius
+reduced. Panel tray and 0-100 blur unchanged. Local rendering only,
+no new network/clipboard/identifier code, no new permissions.
