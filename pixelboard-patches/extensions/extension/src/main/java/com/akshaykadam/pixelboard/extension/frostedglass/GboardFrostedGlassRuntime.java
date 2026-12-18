@@ -1228,8 +1228,11 @@ public final class GboardFrostedGlassRuntime {
                     // a dense milky-white frost (white keys still separate
                     // against the grey-blue bottom), in the dark theme a
                     // denser blue-grey frost. Blur adds frost, never clarity.
-                    int fillAlpha = scale(Math.min(238,
-                            (dark ? 96 : 178) + Math.round(blurStrength * 0.62f)));
+                    // Glass must stay see-through: the cross-window blur
+                    // behind the board is the glass, this fill is only a
+                    // tint. A dense fill kills the effect entirely.
+                    int fillAlpha = scale(Math.min(150,
+                            (dark ? 34 : 78) + Math.round(blurStrength * 0.55f)));
                     paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
                             dark ? new int[]{Color.argb(fillAlpha, 46, 64, 82),
                                     Color.argb(fillAlpha, 34, 48, 64),
@@ -1243,7 +1246,7 @@ public final class GboardFrostedGlassRuntime {
                     // makes it read as frosted glass instead of tinted
                     // transparency, strongest in the light theme.
                     paint.setShader(null);
-                    paint.setColor(Color.argb(scale(dark ? 16 : 64), 255, 255, 255));
+                    paint.setColor(Color.argb(scale(dark ? 8 : 30), 255, 255, 255));
                     canvas.drawRect(rect, paint);
                     // Soft sheen under the top edge, light catching the bar.
                     paint.setShader(new LinearGradient(0, rect.top, 0,
@@ -1267,34 +1270,21 @@ public final class GboardFrostedGlassRuntime {
                     // a darker bend line inside it, cool/warm chromatic
                     // fringes on the sides and specular corner glints.
                     // Stronger in the dark theme, softer on matte white.
-                    float edge = 13f * density;
+                    float edge = 22f * density;
                     // Cool fringe on the left edge, warm on the right.
                     paint.setShader(new LinearGradient(rect.left, 0, rect.left + edge, 0,
-                            Color.argb(scale(dark ? 74 : 66), 150, 205, 255),
+                            Color.argb(scale(dark ? 88 : 80), 150, 205, 255),
                             Color.argb(0, 150, 205, 255), Shader.TileMode.CLAMP));
                     canvas.drawRect(rect.left, rect.top, rect.left + edge, rect.bottom, paint);
                     paint.setShader(new LinearGradient(rect.right, 0, rect.right - edge, 0,
-                            Color.argb(scale(dark ? 58 : 52), 255, 214, 170),
+                            Color.argb(scale(dark ? 72 : 64), 255, 214, 170),
                             Color.argb(0, 255, 214, 170), Shader.TileMode.CLAMP));
                     canvas.drawRect(rect.right - edge, rect.top, rect.right, rect.bottom, paint);
                     // Bright bend band just inside the top rim.
                     paint.setShader(new LinearGradient(0, rect.top, 0, rect.top + edge,
-                            Color.argb(scale(dark ? 96 : 88), 255, 255, 255),
+                            Color.argb(scale(dark ? 130 : 120), 255, 255, 255),
                             Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP));
                     canvas.drawRect(rect.left, rect.top, rect.right, rect.top + edge, paint);
-                    // Darker bend line inside the band, so the edge reads
-                    // as thickness, not a flat outline.
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(5f * density);
-                    paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                            Color.argb(scale(dark ? 44 : 30), 20, 34, 52),
-                            Color.argb(scale(dark ? 60 : 42), 20, 34, 52),
-                            Shader.TileMode.CLAMP));
-                    RectF bend = new RectF(rect);
-                    bend.inset(4.5f * density, 4.5f * density);
-                    Path bendPath = new Path();
-                    bendPath.addRoundRect(bend, radii, Path.Direction.CW);
-                    canvas.drawPath(bendPath, paint);
                     paint.setStyle(Paint.Style.FILL);
                     paint.setShader(null);
                 } finally {
@@ -1307,41 +1297,14 @@ public final class GboardFrostedGlassRuntime {
                 Path rimPath = new Path();
                 rimPath.addRoundRect(rim, radii, Path.Direction.CW);
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(0.8f * density);
+                paint.setStrokeWidth(1.0f * density);
                 paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                        new int[]{Color.argb(scale(150), 255, 255, 255),
-                                Color.argb(scale(64), 255, 255, 255),
-                                Color.argb(scale(52), 255, 255, 255),
-                                Color.argb(scale(88), 255, 255, 255)},
+                        new int[]{Color.argb(scale(190), 255, 255, 255),
+                                Color.argb(scale(70), 255, 255, 255),
+                                Color.argb(scale(38), 255, 255, 255),
+                                Color.argb(scale(80), 255, 255, 255)},
                         new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawPath(rimPath, paint);
-                // Chromatic split: a cool line just outside the rim and a
-                // warm line just inside it, like light dispersing at a
-                // glass edge. Kept thin so it never looks like an outline.
-                RectF cool = new RectF(rect);
-                cool.inset(0.1f * density, 0.1f * density);
-                Path coolPath = new Path();
-                coolPath.addRoundRect(cool, radii, Path.Direction.CW);
-                paint.setStrokeWidth(0.7f * density);
-                paint.setShader(null);
-                paint.setColor(Color.argb(scale(92), 150, 210, 255));
-                canvas.drawPath(coolPath, paint);
-                RectF warm = new RectF(rect);
-                warm.inset(1.1f * density, 1.1f * density);
-                Path warmPath = new Path();
-                warmPath.addRoundRect(warm, radii, Path.Direction.CW);
-                paint.setColor(Color.argb(scale(64), 255, 216, 175));
-                canvas.drawPath(warmPath, paint);
-                // Inner bevel, a second faint edge inside the rim.
-                RectF bevel = new RectF(rect);
-                bevel.inset(1.6f * density, 1.6f * density);
-                Path bevelPath = new Path();
-                bevelPath.addRoundRect(bevel, radii, Path.Direction.CW);
-                paint.setStrokeWidth(0.6f * density);
-                paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                        Color.argb(scale(46), 255, 255, 255),
-                        Color.argb(scale(10), 255, 255, 255), Shader.TileMode.CLAMP));
-                canvas.drawPath(bevelPath, paint);
                 paint.setShader(null);
             } catch (Throwable ignored) {
                 // Chrome is decoration; it must never break a keyboard frame.
