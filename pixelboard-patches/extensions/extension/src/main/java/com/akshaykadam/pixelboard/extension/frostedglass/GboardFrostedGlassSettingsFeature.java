@@ -44,6 +44,8 @@ public final class GboardFrostedGlassSettingsFeature
     private final String keyOpacitySummary;
     private final String seamlessTitle;
     private final String seamlessSummary;
+    private final String previewTitle;
+    private final String previewSummary;
 
     public GboardFrostedGlassSettingsFeature(Context context) {
         entryTitle = text(context, R.string.gboard_patches_frosted_glass_title);
@@ -72,6 +74,10 @@ public final class GboardFrostedGlassSettingsFeature
         keyOpacitySummary = text(context, R.string.gboard_patches_frosted_glass_key_opacity_summary);
         seamlessTitle = text(context, R.string.gboard_patches_frosted_glass_seamless_nav_bar_title);
         seamlessSummary = text(context, R.string.gboard_patches_frosted_glass_seamless_nav_bar_summary);
+        previewTitle = text(context,
+                R.string.gboard_patches_frosted_glass_preview_title);
+        previewSummary = text(context,
+                R.string.gboard_patches_frosted_glass_preview_summary);
     }
 
     private static String text(Context context, int resourceId) {
@@ -121,6 +127,29 @@ public final class GboardFrostedGlassSettingsFeature
                     }));
             rows.add(new GboardPatchesSettingsContract.InfoRow(
                     transparencyHelpTitle, transparencyHelpSummary, true));
+            // BOS 1.5.27: live miniature preview. The settings screen is
+            // full-screen and hides the real keyboard, so the sliders
+            // below update this preview while dragging.
+            java.util.concurrent.atomic.AtomicReference<GboardFrostedGlassPreviewView>
+                    previewRef = new java.util.concurrent.atomic.AtomicReference<>();
+            int previewTransparency = GboardFrostedGlassSettings
+                    .TRANSPARENCY_MODE_CUSTOM.equals(transparencyMode) ? opacity : -1;
+            int previewKeyTransparency = GboardFrostedGlassSettings
+                    .TRANSPARENCY_MODE_CUSTOM.equals(
+                            GboardFrostedGlassSettings.readKeyTransparencyMode(preferences))
+                    ? GboardFrostedGlassSettings.readKeyCustomOpacity(preferences) : -1;
+            int previewLift = GboardFrostedGlassSettings.readBlurLift(preferences);
+            rows.add(new GboardPatchesSettingsContract.CustomViewRow(
+                    previewTitle, previewSummary, enabled, previewContext -> {
+                        GboardFrostedGlassPreviewView preview =
+                                new GboardFrostedGlassPreviewView(previewContext);
+                        preview.setBlurStrength(strength);
+                        preview.setBlurLift(previewLift);
+                        preview.setTransparency(previewTransparency);
+                        preview.setKeyTransparency(previewKeyTransparency);
+                        previewRef.set(preview);
+                        return preview;
+                    }));
             // BOS 1.5.25: percentages are sliders now, not typed numbers.
             // The label follows the thumb live; the value is saved on
             // release and the keyboard picks it up when it next opens
@@ -132,19 +161,27 @@ public final class GboardFrostedGlassSettingsFeature
                         }
                         GboardPatchesSettingsContract.refresh(host);
                         requestRestart(host);
+                    }, value -> {
+                        GboardFrostedGlassPreviewView preview = previewRef.get();
+                        if (preview != null) preview.setBlurStrength(value);
                     }));
             rows.add(new GboardPatchesSettingsContract.SliderRow(
                     blurLiftTitle, blurLiftSummary, enabled, 0, 100,
-                    GboardFrostedGlassSettings.readBlurLift(preferences), "%", value -> {
+                    previewLift, "%", value -> {
                         if (!GboardFrostedGlassSettings.writeBlurLift(context, value)) {
                             Log.w(TAG, "Failed to persist frosted glass blur lift");
                         }
                         GboardPatchesSettingsContract.refresh(host);
+                    }, value -> {
+                        GboardFrostedGlassPreviewView preview = previewRef.get();
+                        if (preview != null) preview.setBlurLift(value);
                     }));
-            addTransparencyRows(rows, host, context, enabled, false, transparencyMode, opacity);
+            addTransparencyRows(rows, host, context, enabled, false, transparencyMode,
+                    opacity, previewRef);
             addTransparencyRows(rows, host, context, enabled, true,
                     GboardFrostedGlassSettings.readKeyTransparencyMode(preferences),
-                    GboardFrostedGlassSettings.readKeyCustomOpacity(preferences));
+                    GboardFrostedGlassSettings.readKeyCustomOpacity(preferences),
+                    previewRef);
             rows.add(new GboardPatchesSettingsContract.ToggleRow(
                     seamlessTitle, seamlessSummary, enabled,
                     GboardFrostedGlassSettings.readSeamlessNavBarEnabled(preferences), value -> {
@@ -172,7 +209,9 @@ public final class GboardFrostedGlassSettingsFeature
 
     private void addTransparencyRows(java.util.List<GboardPatchesSettingsContract.Row> rows,
             GboardPatchesSettingsContract.FeatureHost host, Context context, boolean enabled,
-            boolean keys, String mode, int opacity) {
+            boolean keys, String mode, int opacity,
+            java.util.concurrent.atomic.AtomicReference<GboardFrostedGlassPreviewView>
+                    previewRef) {
         String title = keys ? keyTransparencyTitle : transparencyTitle;
         String customTitle = keys ? keyOpacityTitle : opacityTitle;
         rows.add(new GboardPatchesSettingsContract.SelectorRow(
@@ -195,6 +234,11 @@ public final class GboardFrostedGlassSettingsFeature
                         if (keys) GboardFrostedGlassSettings.writeKeyCustomOpacity(context, value);
                         else GboardFrostedGlassSettings.writeCustomOpacity(context, value);
                         GboardPatchesSettingsContract.refresh(host);
+                    }, value -> {
+                        GboardFrostedGlassPreviewView preview = previewRef.get();
+                        if (preview == null) return;
+                        if (keys) preview.setKeyTransparency(value);
+                        else preview.setTransparency(value);
                     }));
         }
     }
