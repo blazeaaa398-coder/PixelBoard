@@ -1605,6 +1605,18 @@ public final class GboardFrostedGlassRuntime {
          */
         private void drawPanelOutline(Canvas canvas, float density, boolean dark) {
             Rect bounds = getBounds();
+            // BOS 1.5.36 (Bos 2026-12-18 20:38): no bottom segment.
+            // The always-drawn outline added in 1.5.34 stroked the
+            // full panel rect, so its bottom edge drew a horizontal
+            // strip line between the keyboard and the bottom bar,
+            // breaking the smooth merge into the bar colour. Clip
+            // the outline strokes off above the bottom edge: top and
+            // sides keep the obvodka, the bottom melts into the bar
+            // exactly as in the approved look.
+            int saved = canvas.save();
+            canvas.clipRect(bounds.left, bounds.top, bounds.right,
+                    bounds.bottom - 1.4f * density);
+            try {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(0.8f * density);
             paint.setShader(new LinearGradient(0, bounds.top, 0, bounds.bottom,
@@ -1625,6 +1637,9 @@ public final class GboardFrostedGlassRuntime {
             canvas.drawPath(bevelPath, paint);
             paint.setShader(null);
             paint.setStyle(Paint.Style.FILL);
+            } finally {
+                canvas.restoreToCount(saved);
+            }
         }
 
         private LinearGradient flatGradient(RectF rect, boolean dark, int fillAlpha) {
