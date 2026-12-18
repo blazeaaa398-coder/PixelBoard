@@ -36,8 +36,6 @@ public final class GboardFrostedGlassSettingsFeature
     private final String frostStyleSummary;
     private final String frostStyleAsd;
     private final String frostStyleToolbar;
-    private final String frostedKeysTitle;
-    private final String frostedKeysSummary;
     private final String transparencyTitle;
     private final String transparencySummary;
     private final String transparencyTheme;
@@ -72,8 +70,6 @@ public final class GboardFrostedGlassSettingsFeature
         frostStyleSummary = text(context, R.string.gboard_patches_frosted_glass_frost_style_summary);
         frostStyleAsd = text(context, R.string.gboard_patches_frosted_glass_frost_style_asd);
         frostStyleToolbar = text(context, R.string.gboard_patches_frosted_glass_frost_style_toolbar);
-        frostedKeysTitle = text(context, R.string.gboard_patches_frosted_glass_frosted_keys_title);
-        frostedKeysSummary = text(context, R.string.gboard_patches_frosted_glass_frosted_keys_summary);
         transparencyTitle = text(context, R.string.gboard_patches_frosted_glass_transparency_title);
         transparencySummary = text(context, R.string.gboard_patches_frosted_glass_transparency_summary);
         transparencyTheme = text(context, R.string.gboard_patches_frosted_glass_transparency_theme);
@@ -151,7 +147,6 @@ public final class GboardFrostedGlassSettingsFeature
                             GboardFrostedGlassSettings.readKeyTransparencyMode(preferences))
                     ? GboardFrostedGlassSettings.readKeyCustomOpacity(preferences) : -1;
             boolean previewZoned = GboardFrostedGlassSettings.readZonedFrost(preferences);
-            boolean previewFrostedKeys = GboardFrostedGlassSettings.readFrostedKeys(preferences);
             String frostStyle = GboardFrostedGlassSettings.readFrostStyle(preferences);
             int previewFrostStyle = GboardFrostedGlassSettings.FROST_STYLE_TOOLBAR
                     .equals(frostStyle) ? 1 : 0;
@@ -164,7 +159,6 @@ public final class GboardFrostedGlassSettingsFeature
                         preview.setFrostStyle(previewFrostStyle);
                         preview.setTransparency(previewTransparency);
                         preview.setKeyTransparency(previewKeyTransparency);
-                        preview.setFrostedKeys(previewFrostedKeys);
                         previewRef.set(preview);
                         return preview;
                     }));
@@ -214,14 +208,6 @@ public final class GboardFrostedGlassSettingsFeature
                                 }
                                 GboardPatchesSettingsContract.refresh(host);
                             })));
-            // BOS 1.5.46: frosted keycaps toggle.
-            rows.add(new GboardPatchesSettingsContract.ToggleRow(
-                    frostedKeysTitle, frostedKeysSummary, enabled, previewFrostedKeys, value -> {
-                        if (!GboardFrostedGlassSettings.writeFrostedKeys(context, value)) {
-                            Log.w(TAG, "Failed to persist frosted keys state");
-                        }
-                        GboardPatchesSettingsContract.refresh(host);
-                    }));
             addTransparencyRows(rows, host, context, enabled, false, transparencyMode,
                     opacity, previewRef);
             addTransparencyRows(rows, host, context, enabled, true,
