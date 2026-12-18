@@ -1785,19 +1785,35 @@ public final class GboardFrostedGlassRuntime {
             long key = ((long) bounds.top << 32) ^ bounds.bottom
                     ^ (dark ? 0xda7cL : 0L) ^ ((long) alpha << 8);
             if (outlineGradient == null || outlineGradientKey != key) {
+                // BOS 1.5.45: dark rim fades out after the top bend
+                // and merges into the screen edge, exactly as the
+                // light rim reads (Bos 2026-12-18 21:43); before, dark
+                // rim alpha stayed 52-88 to the bottom and the white
+                // outline ran the full side height. Light unchanged.
                 outlineGradient = new LinearGradient(0, bounds.top, 0, bounds.bottom,
                         dark ? new int[]{Color.argb(scale(150), 255, 255, 255),
                                 Color.argb(scale(64), 255, 255, 255),
-                                Color.argb(scale(52), 255, 255, 255),
-                                Color.argb(scale(88), 255, 255, 255)}
+                                Color.argb(0, 255, 255, 255),
+                                Color.argb(0, 255, 255, 255)}
                              : new int[]{Color.argb(scale(115), 118, 128, 142),
                                 Color.argb(scale(80), 118, 128, 142),
                                 Color.argb(scale(65), 118, 128, 142),
                                 Color.argb(scale(45), 118, 128, 142)},
-                        new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP);
-                bevelGradient = new LinearGradient(0, bounds.top, 0, bounds.bottom,
-                        Color.argb(scale(dark ? 46 : 70), 255, 255, 255),
-                        Color.argb(scale(10), 255, 255, 255), Shader.TileMode.CLAMP);
+                        dark ? new float[]{0f, 0.22f, 0.42f, 1f}
+                             : new float[]{0f, 0.22f, 0.72f, 1f},
+                        Shader.TileMode.CLAMP);
+                bevelGradient = dark
+                        ? new LinearGradient(0, bounds.top, 0, bounds.bottom,
+                                new int[]{Color.argb(scale(46), 255, 255, 255),
+                                        Color.argb(scale(18), 255, 255, 255),
+                                        Color.argb(0, 255, 255, 255),
+                                        Color.argb(0, 255, 255, 255)},
+                                new float[]{0f, 0.22f, 0.42f, 1f},
+                                Shader.TileMode.CLAMP)
+                        : new LinearGradient(0, bounds.top, 0, bounds.bottom,
+                                Color.argb(scale(70), 255, 255, 255),
+                                Color.argb(scale(10), 255, 255, 255),
+                                Shader.TileMode.CLAMP);
                 outlineGradientKey = key;
             }
             paint.setStyle(Paint.Style.STROKE);
