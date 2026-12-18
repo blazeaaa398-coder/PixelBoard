@@ -525,7 +525,7 @@ public final class GboardFrostedGlassRuntime {
                     return;
                 }
                 state.blurStrength = GboardFrostedGlassSettingsRuntime.blurStrength();
-                state.blurLift = GboardFrostedGlassSettingsRuntime.blurLift();
+                state.zonedFrost = GboardFrostedGlassSettingsRuntime.zonedFrost();
                 state.radiusPx = GboardFrostedGlassSettingsRuntime.blurRadiusPx();
                 state.customOpacity = GboardFrostedGlassSettingsRuntime.customOpacityPercent();
                 state.customKeyOpacity = GboardFrostedGlassSettingsRuntime.customKeyOpacity();
@@ -939,13 +939,13 @@ public final class GboardFrostedGlassRuntime {
                 if (state.localCombinedBackground instanceof ThemeBlurBackground bg) {
                     bg.setFlatPanel(customOpacity >= 0);
                     bg.setBlurStrength(state.blurStrength);
-                    bg.setBlurLift(state.blurLift);
+                    bg.setZonedFrost(state.zonedFrost);
                 }
                 if (state.localRadiusPx != radiusPx || !shape.sameGeometry(state.localShape)) {
                     configureBlurDrawable(state.localBlurDrawable, radiusPx, shape, customOpacity >= 0);
                     ((ThemeBlurBackground) state.localCombinedBackground).updateBounds(
                             shape, keyboardRoot.getWidth(), keyboardRoot.getHeight(),
-                            joined || keptCorners, state.blurStrength, state.blurLift);
+                            joined || keptCorners, state.blurStrength, state.zonedFrost);
                     state.localRadiusPx = radiusPx;
                     state.localShape = shape;
                     keyboardRoot.invalidate();
@@ -973,9 +973,9 @@ public final class GboardFrostedGlassRuntime {
                     }
                 }
                 ThemeBlurBackground combined = new ThemeBlurBackground(original, (Drawable) blurDrawable,
-                        state.blurStrength, state.blurLift);
+                        state.blurStrength, state.zonedFrost);
                 combined.updateBounds(shape, keyboardRoot.getWidth(), keyboardRoot.getHeight(),
-                        joined || keptCorners, state.blurStrength, state.blurLift);
+                        joined || keptCorners, state.blurStrength, state.zonedFrost);
                 combined.setFlatPanel(customOpacity >= 0);
                 combined.setBlurFailureListener(blurFailureListener(window, state));
                 keyboardRoot.setBackground(combined);
@@ -1183,15 +1183,15 @@ public final class GboardFrostedGlassRuntime {
         private int lastWidth;
         private int lastHeight;
 
-        ThemeBlurBackground(Drawable theme, Drawable blur, int blurStrength, int blurLift) {
-            super(theme == null ? new Drawable[]{blur, new TelegramGlassChrome(blurStrength, blurLift)}
-                    : new Drawable[]{theme, blur, new TelegramGlassChrome(blurStrength, blurLift)}, blur);
+        ThemeBlurBackground(Drawable theme, Drawable blur, int blurStrength, boolean zonedFrost) {
+            super(theme == null ? new Drawable[]{blur, new TelegramGlassChrome(blurStrength, zonedFrost)}
+                    : new Drawable[]{theme, blur, new TelegramGlassChrome(blurStrength, zonedFrost)}, blur);
             this.theme = theme;
         }
 
         /** {@code ownOutline}: the outline follows {@code shape}, not the theme layer. */
         void updateBounds(GboardFrostedGlassShape shape, int width, int height, boolean ownOutline,
-                int blurStrength, int blurLift) {
+                int blurStrength, boolean zonedFrost) {
             lastShape = shape;
             lastWidth = width;
             lastHeight = height;
@@ -1213,7 +1213,7 @@ public final class GboardFrostedGlassRuntime {
             if (last instanceof TelegramGlassChrome glass) {
                 glass.setShape(shape);
                 glass.setBlurStrength(blurStrength);
-                glass.setBlurLift(blurLift);
+                glass.setZonedFrost(zonedFrost);
             }
         }
 
@@ -1222,9 +1222,9 @@ public final class GboardFrostedGlassRuntime {
             if (last instanceof TelegramGlassChrome glass) glass.setBlurStrength(blurStrength);
         }
 
-        void setBlurLift(int blurLift) {
+        void setZonedFrost(boolean zonedFrost) {
             Drawable last = getDrawable(getNumberOfLayers() - 1);
-            if (last instanceof TelegramGlassChrome glass) glass.setBlurLift(blurLift);
+            if (last instanceof TelegramGlassChrome glass) glass.setZonedFrost(zonedFrost);
         }
 
         /** BOS 1.5.11: custom-transparency panels get the flat, edge-free chrome. */
@@ -1359,13 +1359,12 @@ public final class GboardFrostedGlassRuntime {
         // there to the bottom edge, so the panel bottom merges into the
         // bottom bar with no visible boundary. Same in light and dark.
         private boolean flatPanel;
-        // BOS 1.5.25 blur lift: extra frost veil strongest at the top
-        // of the panel, dissolving downward (see drawBlurLiftVeil).
-        private int blurLift;
-        private LinearGradient liftGradient;
-        private float liftGradientTop;
-        private float liftGradientBottom;
-        private int liftGradientKey;
+        // BOS 1.5.30 zoned frost (Bos spec 2026-12-18): toggle between
+        // frost by zones (full bar colour at the bottom, softer through
+        // the Z row, barely visible up to the A row, then the previous
+        // flat look above) and the previous look. The Blur lift veil
+        // experiments (1.5.25-1.5.29) are removed.
+        private boolean zonedFrost;
         private LinearGradient flatGradient;
         private float flatGradientTop;
         private float flatGradientBottom;
@@ -1381,15 +1380,14 @@ public final class GboardFrostedGlassRuntime {
         private long drawPathKey;
         private boolean drawPathReady;
 
-        TelegramGlassChrome(int blurStrength, int blurLift) {
+        TelegramGlassChrome(int blurStrength, boolean zonedFrost) {
             this.blurStrength = Math.max(0, Math.min(100, blurStrength));
-            this.blurLift = Math.max(0, Math.min(100, blurLift));
+            this.zonedFrost = zonedFrost;
         }
 
-        void setBlurLift(int blurLift) {
-            int next = Math.max(0, Math.min(100, blurLift));
-            if (next != this.blurLift) {
-                this.blurLift = next;
+        void setZonedFrost(boolean zonedFrost) {
+            if (zonedFrost != this.zonedFrost) {
+                this.zonedFrost = zonedFrost;
                 invalidateSelf();
             }
         }
@@ -1493,7 +1491,6 @@ public final class GboardFrostedGlassRuntime {
                         paint.setShader(flatGradient(rect, dark, fillAlpha));
                         canvas.drawRect(fillRect, paint);
                         paint.setShader(null);
-                        drawBlurLiftVeil(canvas, fillRect, dark);
                         return;
                     }
                     paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
@@ -1521,7 +1518,6 @@ public final class GboardFrostedGlassRuntime {
                     canvas.drawRect(rect.left, rect.bottom - rect.height() * 0.18f,
                             rect.right, rect.bottom, paint);
                     paint.setShader(null);
-                    drawBlurLiftVeil(canvas, rect, dark);
                 } finally {
                     canvas.restoreToCount(saved);
                 }
@@ -1549,72 +1545,6 @@ public final class GboardFrostedGlassRuntime {
         }
 
         /**
-         * BOS 1.5.25/1.5.26 blur lift (Bos spec 2026-12-18): strong
-         * frost over the top of the panel, dissipation starts at the
-         * A (home) row level and fades to nothing below it. Slider
-         * minimum 0 draws nothing at all - the exact 1.5.24 look.
-         * Maximum 100: full veil strength held from the top to the
-         * A-row level (48% of panel height; the F-row middle is the
-         * 52% anchor of the bottom gradient), then a smoothstep
-         * dissolve to zero at 85%, above the spacebar row, so the
-         * approved bottom density gradient and measured bar colour
-         * stay exactly as before. Lower values scale both the veil
-         * strength and the plateau height down toward the minimum.
-         * A real compositor blur has one radius for the whole
-         * surface (and on Bos's ColorOS device cross-window blur is
-         * off, windowBlurApplied=false, so the panel is
-         * opacity-only), hence the frost veil instead of a graded
-         * blur radius. Top alpha: lift 60 (default) = 43, 100 = 72.
-         */
-        private void drawBlurLiftVeil(Canvas canvas, RectF area, boolean dark) {
-            if (blurLift <= 0 || area.isEmpty()) return;
-            float f = blurLift / 100f;
-            int topAlpha = scale(Math.round(96f * f));
-            if (topAlpha <= 0) return;
-            // BOS 1.5.29 (Bos spec): multilayer frost like a rainbow -
-            // thickest at the top, density dissolving gradually layer
-            // by layer downward, no single veil edge. Slider scales
-            // coverage and strength: 100 = frost over the whole panel
-            // (a base layer reaches the bottom), lower values cover
-            // proportionally less of the panel from the top. Profile
-            // is a sum of three decaying layers plus the base layer,
-            // sampled into 32 stops so there is no visible boundary.
-            float coverage = 0.25f + 0.75f * f;
-            float veilBottom = area.top + area.height() * coverage;
-            int key = (dark ? 1 : 0) * 100000 + blurLift * 512 + topAlpha;
-            if (liftGradient == null || liftGradientKey != key
-                    || liftGradientTop != area.top || liftGradientBottom != veilBottom) {
-                int r = dark ? 58 : 255, g = dark ? 76 : 255, b = dark ? 96 : 255;
-                int samples = 32;
-                int[] colors = new int[samples];
-                float[] stops = new float[samples];
-                for (int i = 0; i < samples; i++) {
-                    float t = i / (float) (samples - 1);
-                    float y = t * coverage;
-                    float u = Math.max(0f, 1f - t);
-                    double layer = 0.50 * Math.pow(u, 1.4)
-                            + 0.32 * Math.pow(u, 3.0)
-                            + 0.18 * Math.pow(u, 6.0);
-                    // Base layer: only near full lift does frost reach
-                    // the bottom of the panel, fading gently downward.
-                    double baseLayer = 0.20 * f * f * (1.0 - 0.55 * y);
-                    double a = Math.min(1.0, layer + baseLayer);
-                    colors[i] = Color.argb(Math.round(topAlpha * (float) a), r, g, b);
-                    stops[i] = t;
-                }
-                liftGradient = new LinearGradient(0, area.top, 0, veilBottom,
-                        colors, stops, Shader.TileMode.CLAMP);
-                liftGradientTop = area.top;
-                liftGradientBottom = veilBottom;
-                liftGradientKey = key;
-            }
-            paint.setStyle(Paint.Style.FILL);
-            paint.setShader(liftGradient);
-            canvas.drawRect(area.left, area.top, area.right, veilBottom, paint);
-            paint.setShader(null);
-        }
-
-        /**
          * BOS 1.5.12: vertical density gradient for flat (custom
          * transparency) mode. Stops: flat 1.5.11 density from the top to
          * the middle of the F row (52% of panel height), then a smoothstep
@@ -1630,7 +1560,7 @@ public final class GboardFrostedGlassRuntime {
          * full so it merges with the bottom bar. Cached per geometry.
          */
         private LinearGradient flatGradient(RectF rect, boolean dark, int fillAlpha) {
-            int key = (dark ? 1 : 0) * 512 + fillAlpha;
+            int key = (dark ? 1 : 0) * 1024 + fillAlpha * 2 + (zonedFrost ? 1 : 0);
             if (flatGradient != null && flatGradientKey == key
                     && flatGradientTop == rect.top && flatGradientBottom == rect.bottom) {
                 return flatGradient;
@@ -1644,24 +1574,45 @@ public final class GboardFrostedGlassRuntime {
             // system/Gboard coloured and can differ per app theme;
             // these are the measured stock values.
             int botR = dark ? 23 : 237, botG = dark ? 26 : 237, botB = dark ? 31 : 247;
-            float fRow = 0.52f, spaceMid = 0.93f;
-            int samples = 24;
-            int[] colors = new int[samples + 2];
-            float[] stops = new float[samples + 2];
-            colors[0] = Color.argb(fillAlpha, topR, topG, topB);
-            stops[0] = 0f;
+            // BOS 1.5.30 zoned frost anchors (fraction of panel height,
+            // fraction of the way from flat density to full bar colour):
+            // above the A row the previous flat look; A row barely
+            // visible; through the Z row softer, then less; spacebar
+            // row deepening to full bar colour by ~20% from its bottom
+            // edge (0.90), held full to the bottom. Smoothstep between
+            // anchors, sampled densely, so zones melt into each other
+            // with no straight lines. Toggle off = exact previous
+            // gradient (flat to F-row middle 0.52, smoothstep to full
+            // at spacebar lower edge 0.93).
+            float[] anchorY = zonedFrost
+                    ? new float[]{0f, 0.40f, 0.52f, 0.59f, 0.73f, 0.79f, 0.90f, 1f}
+                    : new float[]{0f, 0.52f, 0.93f, 1f};
+            float[] anchorS = zonedFrost
+                    ? new float[]{0f, 0f, 0.08f, 0.18f, 0.38f, 0.62f, 1f, 1f}
+                    : new float[]{0f, 0f, 1f, 1f};
+            int samples = 48;
+            int[] colors = new int[samples];
+            float[] stops = new float[samples];
             for (int i = 0; i < samples; i++) {
-                float t = i / (float) (samples - 1);
-                float s = t * t * (3f - 2f * t);
-                int a = Math.round(fillAlpha + (OPAQUE - fillAlpha) * s);
-                colors[i + 1] = Color.argb(a,
+                float y = i / (float) (samples - 1);
+                float s = 0f;
+                for (int a = 1; a < anchorY.length; a++) {
+                    if (y <= anchorY[a]) {
+                        float span = anchorY[a] - anchorY[a - 1];
+                        float t = span <= 0f ? 1f : (y - anchorY[a - 1]) / span;
+                        float smooth = t * t * (3f - 2f * t);
+                        s = anchorS[a - 1] + (anchorS[a] - anchorS[a - 1]) * smooth;
+                        break;
+                    }
+                    s = anchorS[a];
+                }
+                int alpha = Math.round(fillAlpha + (OPAQUE - fillAlpha) * s);
+                colors[i] = Color.argb(alpha,
                         Math.round(topR + (botR - topR) * s),
                         Math.round(topG + (botG - topG) * s),
                         Math.round(topB + (botB - topB) * s));
-                stops[i + 1] = fRow + (spaceMid - fRow) * t;
+                stops[i] = y;
             }
-            colors[samples + 1] = Color.argb(OPAQUE, botR, botG, botB);
-            stops[samples + 1] = 1f;
             flatGradient = new LinearGradient(0, rect.top, 0, rect.bottom,
                     colors, stops, Shader.TileMode.CLAMP);
             flatGradientTop = rect.top;
@@ -1712,7 +1663,7 @@ public final class GboardFrostedGlassRuntime {
                         && state.chromeRootH == root.getHeight()) {
                     if (state.chromeDrawable != null) {
                         state.chromeDrawable.setBlurStrength(state.blurStrength);
-                        state.chromeDrawable.setBlurLift(state.blurLift);
+                        state.chromeDrawable.setZonedFrost(state.zonedFrost);
                         state.chromeDrawable.setFlatPanel(state.customOpacity >= 0);
                     }
                     return;
@@ -1722,7 +1673,7 @@ public final class GboardFrostedGlassRuntime {
                 if (shape != null && state.chromeDrawable != null) {
                     state.chromeDrawable.setShape(shape);
                     state.chromeDrawable.setBlurStrength(state.blurStrength);
-                    state.chromeDrawable.setBlurLift(state.blurLift);
+                    state.chromeDrawable.setZonedFrost(state.zonedFrost);
                     state.chromeDrawable.setFlatPanel(state.customOpacity >= 0);
                     state.chromeRootW = root.getWidth();
                     state.chromeRootH = root.getHeight();
@@ -1734,7 +1685,7 @@ public final class GboardFrostedGlassRuntime {
             restoreGlassChrome(state);
             GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, original);
             if (shape == null) return;
-            TelegramGlassChrome chrome = new TelegramGlassChrome(state.blurStrength, state.blurLift);
+            TelegramGlassChrome chrome = new TelegramGlassChrome(state.blurStrength, state.zonedFrost);
             chrome.setShape(shape);
             chrome.setFlatPanel(state.customOpacity >= 0);
             LayerDrawable combined = original == null
@@ -2456,7 +2407,7 @@ public final class GboardFrostedGlassRuntime {
         hash = hash * 31 + state.customOpacity;
         hash = hash * 31 + state.customKeyOpacity;
         hash = hash * 31 + state.blurStrength;
-        hash = hash * 31 + state.blurLift;
+        hash = hash * 31 + (state.zonedFrost ? 1 : 0);
         hash = hash * 31 + (state.rootOnlyPanel ? 1 : 0);
         return treeSignature(root, root == null ? 0 : root.getWidth(), hash, 0);
     }
@@ -2521,7 +2472,7 @@ public final class GboardFrostedGlassRuntime {
         out.append("PixelBoard frosted glass dump ")
                 .append(format.format(new java.util.Date())).append('\n');
         out.append("blurStrength=").append(state.blurStrength)
-                .append(" blurLift=").append(state.blurLift)
+                .append(" zonedFrost=").append(state.zonedFrost)
                 .append(" radiusPx=").append(state.radiusPx)
                 .append(" customOpacityAlpha=").append(state.customOpacity)
                 .append(" customKeyOpacityAlpha=").append(state.customKeyOpacity)
@@ -3556,7 +3507,7 @@ public final class GboardFrostedGlassRuntime {
         boolean rootOnlyPanel;
         int customKeyOpacity = -1;
         int blurStrength;
-        int blurLift;
+        boolean zonedFrost;
         int localRadiusPx;
         GboardFrostedGlassShape localShape;
         GboardFrostedGlassShape windowShape;
