@@ -184,3 +184,13 @@ shadow, coloured side gradients, corner glints, single 1.5dp rim) drawn
 as root FOREGROUND above the surfaces, fill stays in background; original
 foreground saved/restored on disable. Local rendering only, no new
 network/clipboard/identifier code or permissions. Not device-tested.
+
+Device verdict on 1.5.6: worse (strong coloured foreground rim). Bos asked
+to revert to the version after the first change he called good. 1.5.7:
+GboardFrostedGlassRuntime.java and GboardSeamlessNavBarRuntime.java restored
+byte-for-byte from v1.5.1 (Telegram-bar style board, dark/light; the build
+he called good on 2026-12-17 evening). All 1.5.2-1.5.6 board changes
+(light grey-blue, matte white, edge refraction imitation, see-through
+redo, coloured edge light, foreground rim) removed. Keys flat stock,
+untouched. Local rendering only, no new network/clipboard/identifier code
+or permissions. Not device-tested.
