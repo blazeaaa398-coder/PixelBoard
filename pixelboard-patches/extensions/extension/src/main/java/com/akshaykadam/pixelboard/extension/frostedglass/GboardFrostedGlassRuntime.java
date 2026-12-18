@@ -734,9 +734,12 @@ public final class GboardFrostedGlassRuntime {
         if (!NavigationSurface.usesWindowStrip(root)) return -1;
         Drawable theme = state.localBlurDrawable != null
                 ? state.localOriginalBackground : root.getBackground();
-        int alpha = customOpacity >= 0 ? panelAlpha(customOpacity)
+        // BOS 1.5.12: the panel bottom is now full density (density
+        // gradient), so the strip under it is full density too and the
+        // two merge with no boundary; stock colour is kept.
+        int alpha = customOpacity >= 0 ? OPAQUE
                 : effectiveAlpha(navigationTint(root, theme, state));
-        return alpha >= 0 && alpha < OPAQUE ? alpha : -1;
+        return alpha >= 0 ? alpha : -1;
     }
 
     private static int effectiveAlpha(Drawable drawable) {
@@ -1198,7 +1201,20 @@ public final class GboardFrostedGlassRuntime {
         // rectangle outline over it and whitened the top strip (Bos
         // screenshot 2026-12-18). Flat mode keeps only the frosted fill,
         // at the same density, with no gradient and no edge strokes.
+        // BOS 1.5.12 (Bos spec 2026-12-18): flat mode gains a density
+        // gradient in the lower panel only. From the middle of the F row
+        // (second key row, ~52% of panel height) upward the fill is
+        // exactly the 1.5.11 flat density. Below that it deepens along a
+        // smoothstep curve (zero slope at both ends, sampled into many
+        // stops so there is no kink or banding) to full saturated density
+        // at the middle of the spacebar row (~85%), and stays full from
+        // there to the bottom edge, so the panel bottom merges into the
+        // bottom bar with no visible boundary. Same in light and dark.
         private boolean flatPanel;
+        private LinearGradient flatGradient;
+        private float flatGradientTop;
+        private float flatGradientBottom;
+        private int flatGradientKey;
 
         TelegramGlassChrome(int blurStrength) {
             this.blurStrength = Math.max(0, Math.min(100, blurStrength));
@@ -1252,14 +1268,15 @@ public final class GboardFrostedGlassRuntime {
                     // in dark, milky white in light; stronger with blur.
                     int fillAlpha = scale((dark ? 64 : 84) + Math.round(blurStrength * 0.55f));
                     if (flatPanel) {
-                        // Same frosted density as the gradient's middle stop,
-                        // one flat colour: no whiter top strip, no sheen, and
-                        // the rim/bevel below are skipped, so nothing outlines
-                        // a rectangle over the single panel layer.
-                        paint.setShader(null);
-                        paint.setColor(dark ? Color.argb(fillAlpha, 34, 48, 64)
-                                : Color.argb(fillAlpha, 246, 249, 252));
+                        // BOS 1.5.12 density gradient (see flatPanel): the
+                        // upper panel keeps the exact 1.5.11 flat density,
+                        // the lower panel deepens smoothly to a full,
+                        // saturated bottom that merges with the bottom bar.
+                        // No sheen, rim or bevel, so nothing outlines a
+                        // rectangle over the single panel layer.
+                        paint.setShader(flatGradient(rect, dark, fillAlpha));
                         canvas.drawRect(rect, paint);
+                        paint.setShader(null);
                         return;
                     }
                     paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
@@ -1319,6 +1336,53 @@ public final class GboardFrostedGlassRuntime {
             } catch (Throwable ignored) {
                 // Chrome is decoration; it must never break a keyboard frame.
             }
+        }
+
+        /**
+         * BOS 1.5.12: vertical density gradient for flat (custom
+         * transparency) mode. Stops: flat 1.5.11 density from the top to
+         * the middle of the F row (52% of panel height), then a smoothstep
+         * deepening of alpha and colour saturation to full density at the
+         * middle of the spacebar row (85%), held full to the bottom edge.
+         * Smoothstep has zero slope at both ends and is sampled into 24
+         * stops, so the transition has no kink and no visible banding
+         * (under one alpha step per pixel on a typical panel). The top
+         * density still follows blur strength and, through the root layer
+         * under it, the user's Custom transparency; the bottom is always
+         * full so it merges with the bottom bar. Cached per geometry.
+         */
+        private LinearGradient flatGradient(RectF rect, boolean dark, int fillAlpha) {
+            int key = (dark ? 1 : 0) * 512 + fillAlpha;
+            if (flatGradient != null && flatGradientKey == key
+                    && flatGradientTop == rect.top && flatGradientBottom == rect.bottom) {
+                return flatGradient;
+            }
+            int topR = dark ? 34 : 246, topG = dark ? 48 : 249, topB = dark ? 64 : 252;
+            int botR = dark ? 26 : 238, botG = dark ? 38 : 243, botB = dark ? 52 : 248;
+            float fRow = 0.52f, spaceMid = 0.85f;
+            int samples = 24;
+            int[] colors = new int[samples + 2];
+            float[] stops = new float[samples + 2];
+            colors[0] = Color.argb(fillAlpha, topR, topG, topB);
+            stops[0] = 0f;
+            for (int i = 0; i < samples; i++) {
+                float t = i / (float) (samples - 1);
+                float s = t * t * (3f - 2f * t);
+                int a = Math.round(fillAlpha + (OPAQUE - fillAlpha) * s);
+                colors[i + 1] = Color.argb(a,
+                        Math.round(topR + (botR - topR) * s),
+                        Math.round(topG + (botG - topG) * s),
+                        Math.round(topB + (botB - topB) * s));
+                stops[i + 1] = fRow + (spaceMid - fRow) * t;
+            }
+            colors[samples + 1] = Color.argb(OPAQUE, botR, botG, botB);
+            stops[samples + 1] = 1f;
+            flatGradient = new LinearGradient(0, rect.top, 0, rect.bottom,
+                    colors, stops, Shader.TileMode.CLAMP);
+            flatGradientTop = rect.top;
+            flatGradientBottom = rect.bottom;
+            flatGradientKey = key;
+            return flatGradient;
         }
 
         private int scale(int value) {
