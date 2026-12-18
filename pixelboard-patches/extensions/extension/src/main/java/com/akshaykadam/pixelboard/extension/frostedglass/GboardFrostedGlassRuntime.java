@@ -883,6 +883,9 @@ public final class GboardFrostedGlassRuntime {
                 return state.applied;
             }
             if (state.localBlurView == keyboardRoot && state.localBlurDrawable != null) {
+                if (state.localCombinedBackground instanceof ThemeBlurBackground bg) {
+                    bg.setFlatPanel(customOpacity >= 0);
+                }
                 if (state.localRadiusPx != radiusPx || !shape.sameGeometry(state.localShape)) {
                     configureBlurDrawable(state.localBlurDrawable, radiusPx, shape);
                     ((ThemeBlurBackground) state.localCombinedBackground).updateBounds(
@@ -917,6 +920,7 @@ public final class GboardFrostedGlassRuntime {
                         state.blurStrength);
                 combined.updateBounds(shape, keyboardRoot.getWidth(), keyboardRoot.getHeight(),
                         joined || keptCorners, state.blurStrength);
+                combined.setFlatPanel(customOpacity >= 0);
                 combined.setBlurFailureListener(blurFailureListener(window, state));
                 keyboardRoot.setBackground(combined);
                 keyboardRoot.invalidate();
@@ -1127,6 +1131,12 @@ public final class GboardFrostedGlassRuntime {
             }
         }
 
+        /** BOS 1.5.11: custom-transparency panels get the flat, edge-free chrome. */
+        void setFlatPanel(boolean flat) {
+            Drawable last = getDrawable(getNumberOfLayers() - 1);
+            if (last instanceof TelegramGlassChrome glass) glass.setFlatPanel(flat);
+        }
+
         /** Sets or clears ({@code tint == null}) the margin fill; true when it changed. */
         boolean setMargin(Drawable tint, Rect hole) {
             if (tint == null) {
@@ -1183,6 +1193,12 @@ public final class GboardFrostedGlassRuntime {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int alpha = OPAQUE;
         private int blurStrength;
+        // BOS 1.5.11: in custom-transparency mode the panel is one flat
+        // layer (1.5.10); the chrome's sheen, rim and bevel drew a faint
+        // rectangle outline over it and whitened the top strip (Bos
+        // screenshot 2026-12-18). Flat mode keeps only the frosted fill,
+        // at the same density, with no gradient and no edge strokes.
+        private boolean flatPanel;
 
         TelegramGlassChrome(int blurStrength) {
             this.blurStrength = Math.max(0, Math.min(100, blurStrength));
@@ -1198,6 +1214,12 @@ public final class GboardFrostedGlassRuntime {
 
         void setShape(GboardFrostedGlassShape shape) {
             this.shape = shape;
+            invalidateSelf();
+        }
+
+        void setFlatPanel(boolean flat) {
+            if (flat == flatPanel) return;
+            flatPanel = flat;
             invalidateSelf();
         }
 
@@ -1229,6 +1251,17 @@ public final class GboardFrostedGlassRuntime {
                     // Tinted frosted fill like Telegram's bar: deep blue-grey
                     // in dark, milky white in light; stronger with blur.
                     int fillAlpha = scale((dark ? 64 : 84) + Math.round(blurStrength * 0.55f));
+                    if (flatPanel) {
+                        // Same frosted density as the gradient's middle stop,
+                        // one flat colour: no whiter top strip, no sheen, and
+                        // the rim/bevel below are skipped, so nothing outlines
+                        // a rectangle over the single panel layer.
+                        paint.setShader(null);
+                        paint.setColor(dark ? Color.argb(fillAlpha, 34, 48, 64)
+                                : Color.argb(fillAlpha, 246, 249, 252));
+                        canvas.drawRect(rect, paint);
+                        return;
+                    }
                     paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
                             dark ? new int[]{Color.argb(fillAlpha, 46, 64, 82),
                                     Color.argb(fillAlpha, 34, 48, 64),
@@ -1326,6 +1359,7 @@ public final class GboardFrostedGlassRuntime {
                 if (shape != null && state.chromeDrawable != null) {
                     state.chromeDrawable.setShape(shape);
                     state.chromeDrawable.setBlurStrength(state.blurStrength);
+                    state.chromeDrawable.setFlatPanel(state.customOpacity >= 0);
                 }
                 return;
             }
@@ -1336,6 +1370,7 @@ public final class GboardFrostedGlassRuntime {
             if (shape == null) return;
             TelegramGlassChrome chrome = new TelegramGlassChrome(state.blurStrength);
             chrome.setShape(shape);
+            chrome.setFlatPanel(state.customOpacity >= 0);
             LayerDrawable combined = original == null
                     ? new LayerDrawable(new Drawable[]{chrome})
                     : new LayerDrawable(new Drawable[]{original, chrome});

@@ -233,3 +233,14 @@ Navigation strip tint follows the root; one-handed margin tint off in
 this mode (root already paints the margin). Local rendering only, no
 new network/clipboard/identifier code or permissions. Not
 device-tested.
+
+Device verdict on 1.5.10 (2026-12-18): rectangle still faintly visible.
+Root cause: TelegramGlassChrome drew over the single panel layer with a
+top sheen (whitening the emoji strip), a lit rim and an inner bevel
+outlining the panel, plus a vertical fill gradient and bottom depth.
+1.5.11: in custom-transparency mode the chrome is flat - same frosted
+fill density (gradient middle stop), no sheen/rim/bevel/depth/gradient,
+so nothing outlines a rectangle and the top strip matches the body.
+Theme mode keeps the approved 1.5.7 chrome unchanged. Local rendering
+only, no new network/clipboard/identifier code or permissions.
+Not device-tested.
