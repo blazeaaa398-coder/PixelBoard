@@ -215,6 +215,7 @@ public final class GboardFrostedGlassRuntime {
         }
         ++state.layoutGeneration;
         state.hiding = true;
+        state.dumpWritten = false;
         if (state.blurCommitRedraw != null) {
             state.blurCommitPending = true;
         }
@@ -534,6 +535,7 @@ public final class GboardFrostedGlassRuntime {
                     applyWindowBlur(window, root, shape, radiusPx, customOpacity, state);
                     reconcileWindowStrip(window, root, customOpacity, state);
                     state.ready = true;
+                    maybeWriteDump(context, root, state);
                     return;
                 }
                 window.setBackgroundBlurRadius(0);
@@ -545,9 +547,14 @@ public final class GboardFrostedGlassRuntime {
             // Window outline cannot express asymmetric corners or exclude the nav area.
             if (applyMiuiLocalBlur(window, decor, root, radiusPx, customOpacity, state)) {
                 state.ready = true;
+                maybeWriteDump(context, root, state);
                 return;
             }
-            GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, root.getBackground());
+            // BOS 1.5.27: resolving the shape allocates and reads the
+            // outline; skip it entirely when window blur cannot apply
+            // (cross-window blur off), the common per-frame path here.
+            GboardFrostedGlassShape shape = canUseBackgroundBlur(context)
+                    ? GboardFrostedGlassShape.resolve(root, root.getBackground()) : null;
             if (!canUseBackgroundBlur(context)
                     || state.localBlurDrawable != null || state.localRenderNode != null
                     || !isBoundedSurface(window) || !canUseWindowShape(window, root, shape, state.location)) {
@@ -562,11 +569,13 @@ public final class GboardFrostedGlassRuntime {
                 ensureGlassChrome(root, state);
                 state.applied = true;
                 state.ready = true;
+                maybeWriteDump(context, root, state);
                 return;
             }
             applyWindowBlur(window, root, shape, radiusPx, customOpacity, state);
             reconcileWindowStrip(window, root, customOpacity, state);
             state.ready = true;
+            maybeWriteDump(context, root, state);
         } catch (Throwable ignored) {
             disable(window);
         }
@@ -868,7 +877,21 @@ public final class GboardFrostedGlassRuntime {
             Drawable original = state.localBlurView == keyboardRoot
                     && state.localBlurDrawable != null
                     ? state.localOriginalBackground : keyboardRoot.getBackground();
-            GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(keyboardRoot, original);
+            // BOS 1.5.27: reuse the resolved shape on stable frames
+            // instead of allocating/reading the outline every pre-draw.
+            GboardFrostedGlassShape shape;
+            if (!state.structureDirty && state.cachedShape != null
+                    && state.cachedShapeSource == original
+                    && state.cachedShapeW == keyboardRoot.getWidth()
+                    && state.cachedShapeH == keyboardRoot.getHeight()) {
+                shape = state.cachedShape;
+            } else {
+                shape = GboardFrostedGlassShape.resolve(keyboardRoot, original);
+                state.cachedShape = shape;
+                state.cachedShapeSource = original;
+                state.cachedShapeW = keyboardRoot.getWidth();
+                state.cachedShapeH = keyboardRoot.getHeight();
+            }
             if (shape == null) return false;
             GboardFrostedGlassShape themed = keepThemeCorners(keyboardRoot, original, shape, state);
             boolean keptCorners = themed != shape;
@@ -1175,6 +1198,10 @@ public final class GboardFrostedGlassRuntime {
 
         /** BOS 1.5.11: custom-transparency panels get the flat, edge-free chrome. */
         void setFlatPanel(boolean flat) {
+            // BOS 1.5.27: this runs on every pre-draw pass; an unchanged
+            // mode must not invalidate, or the keyboard redraws forever
+            // and scrolling content behind the glass stutters.
+            if (flat == flatPanel && lastShape != null) return;
             flatPanel = flat;
             Drawable last = getDrawable(getNumberOfLayers() - 1);
             if (last instanceof TelegramGlassChrome glass) glass.setFlatPanel(flat);
@@ -1312,6 +1339,16 @@ public final class GboardFrostedGlassRuntime {
         private float flatGradientTop;
         private float flatGradientBottom;
         private int flatGradientKey;
+        // BOS 1.5.27: draw geometry is cached per bounds/shape/flat mode.
+        // Allocating Path/RectF/radii and re-clipping fresh paths on every
+        // draw made each keyboard frame pay stencil setup again.
+        private final RectF drawRect = new RectF();
+        private final RectF drawFillRect = new RectF();
+        private final Path drawPath = new Path();
+        private final Path rimPath = new Path();
+        private final Path bevelPath = new Path();
+        private long drawPathKey;
+        private boolean drawPathReady;
 
         TelegramGlassChrome(int blurStrength, int blurLift) {
             this.blurStrength = Math.max(0, Math.min(100, blurStrength));
@@ -1335,13 +1372,20 @@ public final class GboardFrostedGlassRuntime {
         }
 
         void setShape(GboardFrostedGlassShape shape) {
+            // BOS 1.5.27: ensureGlassChrome re-resolves the shape on every
+            // pre-draw pass. Invalidating for an identical shape kept the
+            // IME in a perpetual redraw loop (glass stutter while the app
+            // behind it scrolls), so only a real geometry change redraws.
+            if (this.shape != null && this.shape.sameGeometry(shape)) return;
             this.shape = shape;
+            drawPathReady = false;
             invalidateSelf();
         }
 
         void setFlatPanel(boolean flat) {
             if (flat == flatPanel) return;
             flatPanel = flat;
+            drawPathReady = false;
             invalidateSelf();
         }
 
@@ -1351,7 +1395,8 @@ public final class GboardFrostedGlassRuntime {
             if (current == null || bounds.isEmpty()) return;
             try {
                 float density = Math.max(1f, bounds.width() / 360f);
-                RectF rect = new RectF(current.bounds);
+                RectF rect = drawRect;
+                rect.set(current.bounds);
                 rect.offset(bounds.left, bounds.top);
                 float[] radii = current.pathRadii();
                 // BOS 1.5.18: flat fill reaches the panel bottom, so
@@ -1373,9 +1418,29 @@ public final class GboardFrostedGlassRuntime {
                 // density gradient and bar colour are unchanged; the
                 // area above/around the shape simply continues the
                 // flat top density to the panel edges.
-                RectF fillRect = flatPanel ? new RectF(bounds) : rect;
-                Path path = new Path();
-                path.addRoundRect(fillRect, radii, Path.Direction.CW);
+                RectF fillRect = flatPanel ? drawFillRect : rect;
+                if (flatPanel) fillRect.set(bounds);
+                long pathKey = ((long) bounds.left << 48) ^ ((long) bounds.top << 32)
+                        ^ ((long) bounds.right << 16) ^ bounds.bottom
+                        ^ (flatPanel ? 0x5eedL : 0L)
+                        ^ Float.floatToIntBits(radii[0]) * 31L
+                        ^ Float.floatToIntBits(radii[2]) * 131L;
+                if (!drawPathReady || drawPathKey != pathKey) {
+                    drawPath.reset();
+                    drawPath.addRoundRect(fillRect, radii, Path.Direction.CW);
+                    float inset = 0.4f * density;
+                    RectF rim = new RectF(rect);
+                    rim.inset(inset, inset);
+                    rimPath.reset();
+                    rimPath.addRoundRect(rim, radii, Path.Direction.CW);
+                    RectF bevel = new RectF(rect);
+                    bevel.inset(1.6f * density, 1.6f * density);
+                    bevelPath.reset();
+                    bevelPath.addRoundRect(bevel, radii, Path.Direction.CW);
+                    drawPathKey = pathKey;
+                    drawPathReady = true;
+                }
+                Path path = drawPath;
                 int saved = canvas.save();
                 try {
                     canvas.clipPath(path);
@@ -1430,11 +1495,7 @@ public final class GboardFrostedGlassRuntime {
                     canvas.restoreToCount(saved);
                 }
                 // Rim light: brightest on top, present down the sides, lit at the bottom.
-                RectF rim = new RectF(rect);
-                float inset = 0.4f * density;
-                rim.inset(inset, inset);
-                Path rimPath = new Path();
-                rimPath.addRoundRect(rim, radii, Path.Direction.CW);
+                // (rimPath/bevelPath are the cached paths built above.)
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(0.8f * density);
                 paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
@@ -1445,10 +1506,6 @@ public final class GboardFrostedGlassRuntime {
                         new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawPath(rimPath, paint);
                 // Inner bevel, a second faint edge inside the rim.
-                RectF bevel = new RectF(rect);
-                bevel.inset(1.6f * density, 1.6f * density);
-                Path bevelPath = new Path();
-                bevelPath.addRoundRect(bevel, radii, Path.Direction.CW);
                 paint.setStrokeWidth(0.6f * density);
                 paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
                         Color.argb(scale(46), 255, 255, 255),
@@ -1580,7 +1637,9 @@ public final class GboardFrostedGlassRuntime {
         }
 
         @Override public void setAlpha(int alpha) {
-            this.alpha = Math.max(0, Math.min(OPAQUE, alpha));
+            int next = Math.max(0, Math.min(OPAQUE, alpha));
+            if (next == this.alpha) return;
+            this.alpha = next;
             invalidateSelf();
         }
 
@@ -1608,6 +1667,18 @@ public final class GboardFrostedGlassRuntime {
         try {
             if (root == null) return;
             if (state.chromeView == root && root.getBackground() == state.chromeCombined) {
+                // BOS 1.5.27: a stable frame (same root size, no layout
+                // change) must not re-resolve the shape or touch the
+                // drawable at all; only the guarded slider values sync.
+                if (!state.structureDirty && state.chromeRootW == root.getWidth()
+                        && state.chromeRootH == root.getHeight()) {
+                    if (state.chromeDrawable != null) {
+                        state.chromeDrawable.setBlurStrength(state.blurStrength);
+                        state.chromeDrawable.setBlurLift(state.blurLift);
+                        state.chromeDrawable.setFlatPanel(state.customOpacity >= 0);
+                    }
+                    return;
+                }
                 GboardFrostedGlassShape shape =
                         GboardFrostedGlassShape.resolve(root, state.chromeOriginal);
                 if (shape != null && state.chromeDrawable != null) {
@@ -1615,6 +1686,8 @@ public final class GboardFrostedGlassRuntime {
                     state.chromeDrawable.setBlurStrength(state.blurStrength);
                     state.chromeDrawable.setBlurLift(state.blurLift);
                     state.chromeDrawable.setFlatPanel(state.customOpacity >= 0);
+                    state.chromeRootW = root.getWidth();
+                    state.chromeRootH = root.getHeight();
                 }
                 return;
             }
@@ -1630,6 +1703,8 @@ public final class GboardFrostedGlassRuntime {
                     ? new LayerDrawable(new Drawable[]{chrome})
                     : new LayerDrawable(new Drawable[]{original, chrome});
             state.chromeView = root;
+            state.chromeRootW = root.getWidth();
+            state.chromeRootH = root.getHeight();
             state.chromeOriginal = original;
             state.chromeCombined = combined;
             state.chromeDrawable = chrome;
@@ -1765,13 +1840,27 @@ public final class GboardFrostedGlassRuntime {
         // 2026-12-18). In root-only custom mode the root is the only
         // panel layer, so those strip fills go transparent too and the
         // panel reads as one glass with no straight rectangle edges.
-        if (state.rootOnlyPanel) {
-            suppressStripRectangles(decor, root, state);
-        } else if (!state.stripSuppressions.isEmpty() || !state.stripElevations.isEmpty()
-                || !state.stripAlphas.isEmpty()) {
-            restoreStripSuppressions(state);
+        // BOS 1.5.27: strip suppression and icon centring walk the whole
+        // tree (the power-key scan resolves a resource name per view).
+        // Running them on every pre-draw pass kept the IME main thread
+        // busy each frame and the glass stuttered over scrolling
+        // content. They now run only when a cheap tree signature
+        // (ids, geometry, visibility, wide-container backgrounds) or
+        // the settings actually changed; a stable frame is a no-op.
+        long signature = treeSignature(root, state);
+        if (!state.heavyDone || signature != state.heavySignature
+                || state.structurePass == state.pass) {
+            if (state.rootOnlyPanel) {
+                suppressStripRectangles(decor, root, state);
+            } else if (!state.stripSuppressions.isEmpty()
+                    || !state.stripElevations.isEmpty()
+                    || !state.stripAlphas.isEmpty()) {
+                restoreStripSuppressions(state);
+            }
+            centerAccessPointIcons(root, state);
+            state.heavySignature = treeSignature(root, state);
+            state.heavyDone = true;
         }
-        centerAccessPointIcons(root, state);
         // After the loop: the body surface is discovered after the holder in DFS order.
         applyMarginTint(root, state);
     }
@@ -2311,6 +2400,192 @@ public final class GboardFrostedGlassRuntime {
             this.translationZ = translationZ;
             this.ambient = ambient;
             this.spot = spot;
+        }
+    }
+
+    /** Cheap change detector for the heavy tree passes; arithmetic only. */
+    private static long treeSignature(View root, State state) {
+        long hash = 1469598103934665603L;
+        hash = hash * 31 + state.customOpacity;
+        hash = hash * 31 + state.customKeyOpacity;
+        hash = hash * 31 + state.blurStrength;
+        hash = hash * 31 + state.blurLift;
+        hash = hash * 31 + (state.rootOnlyPanel ? 1 : 0);
+        return treeSignature(root, root == null ? 0 : root.getWidth(), hash, 0);
+    }
+
+    private static long treeSignature(View view, int rootWidth, long hash, int depth) {
+        if (view == null || depth > 24) return hash;
+        hash = hash * 31 + view.getId();
+        hash = hash * 31 + view.getVisibility();
+        hash = hash * 31 + view.getLeft();
+        hash = hash * 31 + view.getTop();
+        hash = hash * 31 + view.getWidth();
+        hash = hash * 31 + view.getHeight();
+        // Only wide containers matter to strip suppression; key/candidate
+        // background swaps while typing must not retrigger the heavy pass.
+        if (rootWidth > 0 && view.getWidth() >= rootWidth * 0.5f) {
+            hash = hash * 31 + System.identityHashCode(view.getBackground());
+            hash = hash * 31 + System.identityHashCode(view.getForeground());
+            hash = hash * 31 + Float.floatToIntBits(view.getElevation());
+        }
+        if (view instanceof ViewGroup group) {
+            hash = hash * 31 + group.getChildCount();
+            for (int i = 0; i < group.getChildCount(); i++) {
+                hash = treeSignature(group.getChildAt(i), rootWidth, hash, depth + 1);
+            }
+        }
+        return hash;
+    }
+
+    /**
+     * BOS 1.5.27 diagnostic dump (Bos request, like 1.5.19/1.5.22): once
+     * per keyboard opening, in custom-transparency mode only, write the
+     * view structure and styling to Downloads as
+     * pixelboard-dump-&lt;date-time&gt;.txt. No input content, no view
+     * text. The snapshot is taken shortly after the glass applies so
+     * opening stays jank-free, and the file write runs off-thread.
+     */
+    private static void maybeWriteDump(Context context, View root, State state) {
+        if (state.dumpWritten || state.customOpacity < 0 || root == null
+                || context == null) {
+            return;
+        }
+        state.dumpWritten = true;
+        try {
+            root.postDelayed(() -> {
+                try {
+                    String text = buildDump(root, state);
+                    new Thread(() -> writeDumpFile(context, text),
+                            "pixelboard-dump").start();
+                } catch (Throwable ignored) {
+                    // Diagnostics must never break the keyboard.
+                }
+            }, 350L);
+        } catch (Throwable ignored) {
+            // Diagnostics must never break the keyboard.
+        }
+    }
+
+    private static String buildDump(View root, State state) {
+        StringBuilder out = new StringBuilder(64 * 1024);
+        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat(
+                "yyyy-MM-dd HH:mm:ss", java.util.Locale.US);
+        out.append("PixelBoard frosted glass dump ")
+                .append(format.format(new java.util.Date())).append('\n');
+        out.append("blurStrength=").append(state.blurStrength)
+                .append(" blurLift=").append(state.blurLift)
+                .append(" radiusPx=").append(state.radiusPx)
+                .append(" customOpacityAlpha=").append(state.customOpacity)
+                .append(" customKeyOpacityAlpha=").append(state.customKeyOpacity)
+                .append(" rootOnlyPanel=").append(state.rootOnlyPanel)
+                .append(" navigationEnabled=").append(state.navigationEnabled)
+                .append(" navigationJoined=").append(state.navigationJoined)
+                .append('\n');
+        out.append("windowBlurApplied=").append(state.windowBlurApplied)
+                .append(" localBlurDrawable=").append(state.localBlurDrawable != null)
+                .append(" localRenderNode=").append(state.localRenderNode != null)
+                .append(" glassChrome=").append(state.chromeDrawable != null)
+                .append(" crossWindowBlur=")
+                .append(canUseBackgroundBlur(root.getContext()))
+                .append('\n');
+        int[] counter = new int[1];
+        dumpView(root, root, 0, out, counter);
+        out.append("views=").append(counter[0]).append('\n');
+        return out.toString();
+    }
+
+    private static void dumpView(View view, View root, int depth,
+            StringBuilder out, int[] counter) {
+        if (view == null || depth > 24 || counter[0] >= 800) return;
+        counter[0]++;
+        for (int i = 0; i < depth; i++) out.append("  ");
+        out.append(view.getClass().getName());
+        if (view.getId() != View.NO_ID) {
+            try {
+                out.append(" id=").append(
+                        view.getResources().getResourceEntryName(view.getId()));
+            } catch (Throwable ignored) {
+                out.append(" id=").append(view.getId());
+            }
+        }
+        Object tag = view.getTag();
+        if (tag instanceof String text) out.append(" tag=").append(text);
+        int[] location = new int[2];
+        int[] rootLocation = new int[2];
+        view.getLocationInWindow(location);
+        root.getLocationInWindow(rootLocation);
+        out.append(" x=").append(location[0] - rootLocation[0])
+                .append(" y=").append(location[1] - rootLocation[1])
+                .append(" w=").append(view.getWidth())
+                .append(" h=").append(view.getHeight())
+                .append(" vis=").append(view.getVisibility())
+                .append(" alpha=").append(view.getAlpha())
+                .append(" elev=").append(view.getElevation())
+                .append(" tz=").append(view.getTranslationZ())
+                .append(" tx=").append(view.getTranslationX())
+                .append(" ty=").append(view.getTranslationY());
+        out.append(" bg=").append(describeDrawable(view.getBackground()));
+        out.append(" fg=").append(describeDrawable(view.getForeground()));
+        out.append('\n');
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                dumpView(group.getChildAt(i), root, depth + 1, out, counter);
+            }
+        }
+    }
+
+    private static String describeDrawable(Drawable drawable) {
+        if (drawable == null) return "null";
+        StringBuilder text = new StringBuilder(drawable.getClass().getSimpleName());
+        text.append("(alpha=").append(drawable.getAlpha());
+        if (drawable instanceof ColorDrawable color) {
+            text.append(" color=#").append(Integer.toHexString(color.getColor()));
+        } else if (drawable instanceof GradientDrawable gradient) {
+            try {
+                if (gradient.getColor() != null) {
+                    text.append(" color=#").append(Integer.toHexString(
+                            gradient.getColor().getDefaultColor()));
+                }
+                if (gradient.getColors() != null) text.append(" gradient");
+                text.append(" corner=").append(gradient.getCornerRadius());
+            } catch (Throwable ignored) {
+                // Keep the class/alpha description.
+            }
+        } else if (drawable instanceof LayerDrawable layers) {
+            text.append(" layers=").append(layers.getNumberOfLayers());
+            for (int i = 0; i < layers.getNumberOfLayers() && i < 4; i++) {
+                text.append(" [").append(describeDrawable(layers.getDrawable(i)))
+                        .append(']');
+            }
+        }
+        return text.append(')').toString();
+    }
+
+    private static void writeDumpFile(Context context, String text) {
+        try {
+            String name = "pixelboard-dump-" + new java.text.SimpleDateFormat(
+                    "yyyyMMdd-HHmmss", java.util.Locale.US)
+                    .format(new java.util.Date()) + ".txt";
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+            values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                        android.os.Environment.DIRECTORY_DOWNLOADS);
+            }
+            android.net.Uri uri = context.getContentResolver().insert(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) return;
+            try (java.io.OutputStream stream =
+                    context.getContentResolver().openOutputStream(uri)) {
+                if (stream != null) {
+                    stream.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+            Log.i(TAG, "diagnostic dump written: " + name);
+        } catch (Throwable failure) {
+            Log.w(TAG, "diagnostic dump failed", failure);
         }
     }
 
@@ -3293,6 +3568,17 @@ public final class GboardFrostedGlassRuntime {
         // >= 0: the Window navigation color carries this alpha instead of an overlay strip.
         int seamlessWindowAlpha = -1;
         boolean blurDrawFailureCounted;
+        // BOS 1.5.27: heavy-pass signature, chrome geometry cache, dump once
+        // per keyboard opening (reset when the hide animation starts).
+        long heavySignature;
+        boolean heavyDone;
+        GboardFrostedGlassShape cachedShape;
+        Drawable cachedShapeSource;
+        int cachedShapeW = -1;
+        int cachedShapeH = -1;
+        int chromeRootW = -1;
+        int chromeRootH = -1;
+        boolean dumpWritten;
         String navReason = "";
         boolean hiding;
         Runnable hideRestore;
