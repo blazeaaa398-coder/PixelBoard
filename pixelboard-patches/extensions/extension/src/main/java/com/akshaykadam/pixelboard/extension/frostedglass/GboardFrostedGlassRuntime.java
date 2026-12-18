@@ -577,6 +577,8 @@ public final class GboardFrostedGlassRuntime {
             // configure, show, a root/size/background/alpha change or
             // a settings reload all take the full path below, exactly
             // as before; blur mode is never skipped.
+            // BOS 1.5.49 diagnostic: voice-bar hierarchy dump.
+            maybeVoiceDump(context, root, state);
             Drawable themeTarget = state.chromeOriginal == null ? null
                     : opacityTarget(state.chromeOriginal);
             if (state.applied && state.settingsLoaded && !state.structureDirty
@@ -3797,6 +3799,198 @@ public final class GboardFrostedGlassRuntime {
         }
     }
 
+
+    /**
+     * BOS 1.5.49 diagnostic (Bos 2026-12-18 22:48): voice-input bar.
+     * He wants the sound-reactive strip edge-to-edge, no borders,
+     * dissipating above the keys, behind a toggle that restores the
+     * stock look. The dictation UI is built into Gboard and its views
+     * are hidden (w=0) in every normal dump, so blind styling could
+     * break dictation. This build only observes: throttled header
+     * signature checks, and on change a full hierarchy dump to
+     * Downloads as pixelboard-voice-dump-<date-time>.txt. No input
+     * content, no view text. Removed once the targeted fix lands.
+     */
+    private static void maybeVoiceDump(Context context, View root, State state) {
+        if (root == null || context == null || state.voiceDumpCount >= 20) return;
+        long now = SystemClock.uptimeMillis();
+        if (now - state.voiceDumpLastCheckAt < 400L) return;
+        state.voiceDumpLastCheckAt = now;
+        try {
+            long signature = headerSignature(root, 0, 0L);
+            if (signature == state.voiceDumpSignature) return;
+            state.voiceDumpSignature = signature;
+            state.voiceDumpCount++;
+            root.postDelayed(() -> {
+                try {
+                    String text = buildVoiceDump(root, state);
+                    new Thread(() -> writeVoiceDumpFile(context, text),
+                            "pixelboard-voice-dump").start();
+                } catch (Throwable ignored) {
+                    // Diagnostics must never break the keyboard.
+                }
+            }, 250L);
+        } catch (Throwable ignored) {
+            // Diagnostics must never break the keyboard.
+        }
+    }
+
+    private static long headerSignature(View view, int depth, long hash) {
+        if (view == null || depth > 24) return hash;
+        // Only the header band matters: skip the key body below it.
+        if (depth > 0 && view.getTop() > view.getRootView().getHeight() / 4
+                && view.getHeight() > 0) return hash;
+        hash = hash * 31 + view.getClass().getName().hashCode();
+        Object tag = view.getTag();
+        if (tag instanceof String text) hash = hash * 31 + text.hashCode();
+        hash = hash * 31 + view.getVisibility();
+        hash = hash * 31 + view.getWidth();
+        hash = hash * 31 + view.getHeight();
+        hash = hash * 31 + view.getLeft();
+        hash = hash * 31 + view.getTop();
+        Drawable bg = view.getBackground();
+        if (bg != null) hash = hash * 31 + bg.getClass().getName().hashCode();
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                hash = headerSignature(group.getChildAt(i), depth + 1, hash);
+            }
+        }
+        return hash;
+    }
+
+    private static String buildVoiceDump(View root, State state) {
+        StringBuilder out = new StringBuilder(64 * 1024);
+        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat(
+                "yyyy-MM-dd HH:mm:ss", java.util.Locale.US);
+        out.append("PixelBoard voice-bar diagnostic dump ")
+                .append(format.format(new java.util.Date())).append('\n');
+        out.append("blurStrength=").append(state.blurStrength)
+                .append(" zonedFrost=").append(state.zonedFrost)
+                .append(" frostStyle=")
+                .append(state.frostStyle == 1 ? "toolbar" : "asd")
+                .append(" customOpacityAlpha=").append(state.customOpacity)
+                .append(" customKeyOpacityAlpha=").append(state.customKeyOpacity)
+                .append(" voiceDumpCount=").append(state.voiceDumpCount)
+                .append('\n');
+        int[] counter = new int[1];
+        dumpVoiceView(root, root, 0, out, counter);
+        out.append("views=").append(counter[0]).append('\n');
+        return out.toString();
+    }
+
+    private static void dumpVoiceView(View view, View root, int depth,
+            StringBuilder out, int[] counter) {
+        if (view == null || depth > 24 || counter[0] >= 800) return;
+        counter[0]++;
+        for (int i = 0; i < depth; i++) out.append("  ");
+        out.append(view.getClass().getName());
+        if (view.getId() != View.NO_ID) {
+            try {
+                out.append(" id=").append(
+                        view.getResources().getResourceEntryName(view.getId()));
+            } catch (Throwable ignored) {
+                out.append(" id=").append(view.getId());
+            }
+        }
+        Object tag = view.getTag();
+        if (tag instanceof String text) out.append(" tag=").append(text);
+        int[] location = new int[2];
+        int[] rootLocation = new int[2];
+        view.getLocationInWindow(location);
+        root.getLocationInWindow(rootLocation);
+        out.append(" x=").append(location[0] - rootLocation[0])
+                .append(" y=").append(location[1] - rootLocation[1])
+                .append(" w=").append(view.getWidth())
+                .append(" h=").append(view.getHeight())
+                .append(" vis=").append(view.getVisibility())
+                .append(" alpha=").append(view.getAlpha())
+                .append(" elev=").append(view.getElevation())
+                .append(" tz=").append(view.getTranslationZ())
+                .append(" tx=").append(view.getTranslationX())
+                .append(" ty=").append(view.getTranslationY())
+                .append(" sx=").append(view.getScaleX())
+                .append(" sy=").append(view.getScaleY())
+                .append(" clipOutline=").append(view.getClipToOutline())
+                .append(" clipChildren=")
+                .append(view instanceof ViewGroup g ? g.getClipChildren() : "-");
+        out.append(" bg=").append(describeVoiceDrawable(view.getBackground()));
+        out.append(" fg=").append(describeVoiceDrawable(view.getForeground()));
+        out.append('\n');
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                dumpVoiceView(group.getChildAt(i), root, depth + 1, out, counter);
+            }
+        }
+    }
+
+    private static String describeVoiceDrawable(Drawable drawable) {
+        if (drawable == null) return "null";
+        StringBuilder text = new StringBuilder(drawable.getClass().getName());
+        text.append("(alpha=").append(drawable.getAlpha())
+                .append(" bounds=").append(drawable.getBounds());
+        if (drawable instanceof ColorDrawable color) {
+            text.append(" color=#").append(Integer.toHexString(color.getColor()));
+        } else if (drawable instanceof GradientDrawable gradient) {
+            try {
+                if (gradient.getColor() != null) {
+                    text.append(" color=#").append(Integer.toHexString(
+                            gradient.getColor().getDefaultColor()));
+                }
+                int[] colors = gradient.getColors();
+                if (colors != null) {
+                    text.append(" gradient=[");
+                    for (int i = 0; i < colors.length; i++) {
+                        if (i > 0) text.append(',');
+                        text.append('#').append(Integer.toHexString(colors[i]));
+                    }
+                    text.append(']');
+                }
+                text.append(" orientation=").append(gradient.getOrientation())
+                        .append(" corner=").append(gradient.getCornerRadius())
+                        .append(" shape=").append(gradient.getShape());
+            } catch (Throwable ignored) {
+                // Keep the class/alpha description.
+            }
+        } else if (drawable instanceof LayerDrawable layers) {
+            text.append(" layers=").append(layers.getNumberOfLayers());
+            for (int i = 0; i < layers.getNumberOfLayers() && i < 6; i++) {
+                text.append(" [").append(describeVoiceDrawable(layers.getDrawable(i)))
+                        .append(']');
+            }
+        } else if (drawable instanceof DrawableWrapper wrapper) {
+            text.append(" wrapped=")
+                    .append(describeVoiceDrawable(wrapper.getDrawable()));
+        }
+        return text.append(')').toString();
+    }
+
+    private static void writeVoiceDumpFile(Context context, String text) {
+        try {
+            String name = "pixelboard-voice-dump-" + new java.text.SimpleDateFormat(
+                    "yyyyMMdd-HHmmss", java.util.Locale.US)
+                    .format(new java.util.Date()) + ".txt";
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+            values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                        android.os.Environment.DIRECTORY_DOWNLOADS);
+            }
+            android.net.Uri uri = context.getContentResolver().insert(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) return;
+            try (java.io.OutputStream stream =
+                    context.getContentResolver().openOutputStream(uri)) {
+                if (stream != null) {
+                    stream.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+            Log.i(TAG, "voice diagnostic dump written: " + name);
+        } catch (Throwable failure) {
+            Log.w(TAG, "voice diagnostic dump failed", failure);
+        }
+    }
+
     private static final class State {
         final NavigationSurface navigation = new NavigationSurface();
         boolean applied;
@@ -3899,6 +4093,9 @@ public final class GboardFrostedGlassRuntime {
         long lastHeavyCheckAt;
         String navReason = "";
         boolean hiding;
+        long voiceDumpLastCheckAt;
+        long voiceDumpSignature;
+        int voiceDumpCount;
         Runnable hideRestore;
         View hideRestoreHost;
         final int[] location = new int[2];
