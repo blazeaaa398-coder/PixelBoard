@@ -3002,6 +3002,18 @@
     <string name="gboard_patches_frosted_glass_zoned_frost_summary">
         <translation locale="en">Approved panel look with the frost level raised from the bottom up to the middle of the A row, then one smooth transition to solid bar colour. The top and the panel outline stay as they were. Off is the approved gradient.</translation>
     </string>
+    <string name="gboard_patches_frosted_glass_frost_style_asd">
+        <translation locale="en">Fade after ASD row</translation>
+    </string>
+    <string name="gboard_patches_frosted_glass_frost_style_summary">
+        <translation locale="en">Where the Raised frost fades into transparent: after the ASD row, through the QWE row; or higher, only on the top mic/settings panel, through the digit row.</translation>
+    </string>
+    <string name="gboard_patches_frosted_glass_frost_style_title">
+        <translation locale="en">Frost style</translation>
+    </string>
+    <string name="gboard_patches_frosted_glass_frost_style_toolbar">
+        <translation locale="en">Fade at top panel</translation>
+    </string>
     <string name="gboard_patches_frosted_glass_zoned_frost_title">
         <translation locale="en">Raised frost</translation>
     </string>
