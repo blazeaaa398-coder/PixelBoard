@@ -549,6 +549,7 @@ public final class GboardFrostedGlassRuntime {
                 // has readable prefs and still disables.
                 state.blurStrength = GboardFrostedGlassSettingsRuntime.blurStrength();
                 state.zonedFrost = GboardFrostedGlassSettingsRuntime.zonedFrost();
+                state.frostStyle = GboardFrostedGlassSettingsRuntime.frostStyle();
                 state.radiusPx = GboardFrostedGlassSettingsRuntime.blurRadiusPx();
                 state.customOpacity = GboardFrostedGlassSettingsRuntime.customOpacityPercent();
                 state.customKeyOpacity = GboardFrostedGlassSettingsRuntime.customKeyOpacity();
@@ -1010,6 +1011,7 @@ public final class GboardFrostedGlassRuntime {
                     bg.setFlatPanel(customOpacity >= 0);
                     bg.setBlurStrength(state.blurStrength);
                     bg.setZonedFrost(state.zonedFrost);
+                    bg.setFrostStyle(state.frostStyle);
                     bg.setPanelAlpha(state.customOpacity);
                 }
                 if (state.localRadiusPx != radiusPx || !shape.sameGeometry(state.localShape)) {
@@ -1047,6 +1049,7 @@ public final class GboardFrostedGlassRuntime {
                         state.blurStrength, state.zonedFrost);
                 combined.updateBounds(shape, keyboardRoot.getWidth(), keyboardRoot.getHeight(),
                         joined || keptCorners, state.blurStrength, state.zonedFrost);
+                combined.setFrostStyle(state.frostStyle);
                 combined.setPanelAlpha(customOpacity);
                 combined.setFlatPanel(customOpacity >= 0);
                 combined.setBlurFailureListener(blurFailureListener(window, state));
@@ -1303,6 +1306,11 @@ public final class GboardFrostedGlassRuntime {
             if (last instanceof TelegramGlassChrome glass) glass.setZonedFrost(zonedFrost);
         }
 
+        void setFrostStyle(int frostStyle) {
+            Drawable last = getDrawable(getNumberOfLayers() - 1);
+            if (last instanceof TelegramGlassChrome glass) glass.setFrostStyle(frostStyle);
+        }
+
         void setPanelAlpha(int panelAlpha) {
             Drawable last = getDrawable(getNumberOfLayers() - 1);
             if (last instanceof TelegramGlassChrome glass) glass.setPanelAlpha(panelAlpha);
@@ -1446,6 +1454,8 @@ public final class GboardFrostedGlassRuntime {
         // flat look above) and the previous look. The Blur lift veil
         // experiments (1.5.25-1.5.29) are removed.
         private boolean zonedFrost;
+        // BOS 1.5.44: 0 fade after ASD, 1 fade at toolbar.
+        private int frostStyle;
         private LinearGradient flatGradient;
         // BOS 1.5.34: Custom transparency alpha (0-255, -1 = theme),
         // kept in sync for diagnostics; the approved panel stack
@@ -1480,6 +1490,14 @@ public final class GboardFrostedGlassRuntime {
         void setZonedFrost(boolean zonedFrost) {
             if (zonedFrost != this.zonedFrost) {
                 this.zonedFrost = zonedFrost;
+                invalidateSelf();
+            }
+        }
+
+        void setFrostStyle(int frostStyle) {
+            int next = frostStyle == 1 ? 1 : 0;
+            if (next != this.frostStyle) {
+                this.frostStyle = next;
                 invalidateSelf();
             }
         }
@@ -1797,7 +1815,8 @@ public final class GboardFrostedGlassRuntime {
         }
 
         private LinearGradient flatGradient(RectF rect, boolean dark, int fillAlpha) {
-            int key = (dark ? 1 : 0) * 1024 + fillAlpha * 2 + (zonedFrost ? 1 : 0);
+            int key = ((dark ? 1 : 0) << 20) | (fillAlpha << 4)
+                    | ((zonedFrost ? 1 : 0) << 2) | frostStyle;
             if (flatGradient != null && flatGradientKey == key
                     && flatGradientTop == rect.top && flatGradientBottom == rect.bottom) {
                 return flatGradient;
@@ -1863,9 +1882,16 @@ public final class GboardFrostedGlassRuntime {
             // through the Z/space rows. Matte ASD (0.82 top, 0.96
             // mid), dissipation through Q (0.38 mid-Q, 0.04 toolbar
             // bottom, 0 at top). Toggle off unchanged.
-            float[] anchorY = zonedFrost
-                    ? new float[]{0f, 0.20f, 0.32f, 0.42f, 0.515f, 0.611f, 1f}
-                    : new float[]{0f, 0.52f, 0.93f, 1f};
+            // BOS 1.5.44 style 1 (toolbar fade, Bos 2026-12-18
+            // 21:41): frost held through the QWE/digit row, only the
+            // header above it gradually transparent - s 0 at the top
+            // edge, 0.45 mid-toolbar (mic/settings panel), 0.82 at
+            // the toolbar bottom, 0.96 mid-Q, solid from the ASD top.
+            float[] anchorY = !zonedFrost
+                    ? new float[]{0f, 0.52f, 0.93f, 1f}
+                    : frostStyle == 1
+                    ? new float[]{0f, 0.06f, 0.12f, 0.20f, 0.32f, 0.42f, 1f}
+                    : new float[]{0f, 0.20f, 0.32f, 0.42f, 0.515f, 0.611f, 1f};
             // BOS 1.5.35: 1.5.34 s=0.35 at mid-A was invisible in
             // Bos's dumps/screenshots 2026-12-18 20:35-20:36
             // (raisedFrost=true, blur 68, chromeTopAlpha=121 over
@@ -1879,9 +1905,11 @@ public final class GboardFrostedGlassRuntime {
             // outline and the slider behaviour are untouched and the
             // top never goes fully transparent. One smoothstep
             // transition, static gradient, no stripe/rectangle.
-            float[] anchorS = zonedFrost
-                    ? new float[]{0f, 0.04f, 0.38f, 0.82f, 0.96f, 1f, 1f}
-                    : new float[]{0f, 0f, 1f, 1f};
+            float[] anchorS = !zonedFrost
+                    ? new float[]{0f, 0f, 1f, 1f}
+                    : frostStyle == 1
+                    ? new float[]{0f, 0.10f, 0.45f, 0.82f, 0.96f, 1f, 1f}
+                    : new float[]{0f, 0.04f, 0.38f, 0.82f, 0.96f, 1f, 1f};
             int samples = 48;
             int[] colors = new int[samples];
             float[] stops = new float[samples];
@@ -1956,6 +1984,7 @@ public final class GboardFrostedGlassRuntime {
                     if (state.chromeDrawable != null) {
                         state.chromeDrawable.setBlurStrength(state.blurStrength);
                         state.chromeDrawable.setZonedFrost(state.zonedFrost);
+                        state.chromeDrawable.setFrostStyle(state.frostStyle);
                         state.chromeDrawable.setPanelAlpha(state.customOpacity);
                         state.chromeDrawable.setFlatPanel(state.customOpacity >= 0);
                     }
@@ -1967,6 +1996,7 @@ public final class GboardFrostedGlassRuntime {
                     state.chromeDrawable.setShape(shape);
                     state.chromeDrawable.setBlurStrength(state.blurStrength);
                     state.chromeDrawable.setZonedFrost(state.zonedFrost);
+                    state.chromeDrawable.setFrostStyle(state.frostStyle);
                     state.chromeDrawable.setPanelAlpha(state.customOpacity);
                     state.chromeDrawable.setFlatPanel(state.customOpacity >= 0);
                     state.chromeRootW = root.getWidth();
@@ -1980,6 +2010,7 @@ public final class GboardFrostedGlassRuntime {
             GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, original);
             if (shape == null) return;
             TelegramGlassChrome chrome = new TelegramGlassChrome(state.blurStrength, state.zonedFrost);
+            chrome.setFrostStyle(state.frostStyle);
             chrome.setShape(shape);
             chrome.setPanelAlpha(state.customOpacity);
             chrome.setFlatPanel(state.customOpacity >= 0);
@@ -2707,6 +2738,7 @@ public final class GboardFrostedGlassRuntime {
         hash = hash * 31 + state.customKeyOpacity;
         hash = hash * 31 + state.blurStrength;
         hash = hash * 31 + (state.zonedFrost ? 1 : 0);
+        hash = hash * 31 + state.frostStyle;
         hash = hash * 31 + (state.rootOnlyPanel ? 1 : 0);
         return treeSignature(root, root == null ? 0 : root.getWidth(), hash, 0);
     }
@@ -2794,7 +2826,11 @@ public final class GboardFrostedGlassRuntime {
                 + Math.round(state.blurStrength * 0.55f);
         if (state.zonedFrost && dumpDark) chromeTop = Math.max(chromeTop, 190);
         out.append("raisedFrost=").append(state.zonedFrost)
-                .append(" frostZones=solidFrom0.611,frostToASD0.42-0.611,dissipateQ0.20-0.42 frostMidAS=0.96")
+                .append(" frostStyle=")
+                .append(state.frostStyle == 1 ? "toolbar" : "asd")
+                .append(state.frostStyle == 1
+                        ? " frostZones=solidFrom0.42,frostQ0.32-0.42,dissipateToolbar0-0.20"
+                        : " frostZones=solidFrom0.611,frostToASD0.42-0.611,dissipateQ0.20-0.42 frostMidAS=0.96")
                 .append(" dark=").append(dumpDark)
                 .append(" rootThemeAlpha=")
                 .append(panelAlpha(Math.max(0, state.customOpacity)))
@@ -3831,6 +3867,7 @@ public final class GboardFrostedGlassRuntime {
         int customKeyOpacity = -1;
         int blurStrength;
         boolean zonedFrost;
+        int frostStyle;
         int localRadiusPx;
         GboardFrostedGlassShape localShape;
         GboardFrostedGlassShape windowShape;
