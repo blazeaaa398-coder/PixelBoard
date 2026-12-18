@@ -35,7 +35,6 @@ public final class GboardFrostedGlassPreviewView extends View {
     private int transparency = -1;
     /** Key transparency 0-100, or -1 when the theme drives it. */
     private int keyTransparency = -1;
-    private boolean frostedKeys = GboardFrostedGlassSettings.DEFAULT_FROSTED_KEYS;
 
     public GboardFrostedGlassPreviewView(Context context) {
         super(context);
@@ -66,11 +65,6 @@ public final class GboardFrostedGlassPreviewView extends View {
 
     public void setKeyTransparency(int value) {
         keyTransparency = value < 0 ? -1 : clamp(value);
-        invalidate();
-    }
-
-    public void setFrostedKeys(boolean value) {
-        frostedKeys = value;
         invalidate();
     }
 
@@ -255,8 +249,7 @@ public final class GboardFrostedGlassPreviewView extends View {
             float density, boolean dark) {
         float panelTop = height * 0.16f;
         float panelHeight = height - panelTop;
-        int keyAlpha = frostedKeys ? (dark ? 138 : 148)
-                : keyTransparency < 0 ? 255
+        int keyAlpha = keyTransparency < 0 ? 255
                 : Math.round((100 - keyTransparency) * 255f / 100f);
         // Toolbar strip dots above the first row.
         paint.setShader(null);
