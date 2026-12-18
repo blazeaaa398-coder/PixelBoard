@@ -1523,8 +1523,23 @@ public final class GboardFrostedGlassRuntime {
                     // shows through the top, denser below - the
                     // floor keeps that show-through, just bounded.
                     // Toggle off keeps the exact approved top.
-                    if (flatPanel && zonedFrost) {
-                        fillAlpha = Math.max(fillAlpha, scale(dark ? 135 : 155));
+                    // BOS 1.5.40 (Bos 2026-12-18 21:10, dumps
+                    // 21:08-21:09: blur 68, rootThemeAlpha=144,
+                    // chromeTopAlpha=155): the 1.5.37 light floor
+                    // overshot - effective light alpha 211 at the
+                    // top, 215 mid-Q, 222 home-row top, 235
+                    // mid-Phi/A over a near-white background read
+                    // as uniform frost to the end, only the
+                    // toolbar looking slightly transparent. The
+                    // 20:43 reference top was the natural chrome
+                    // value 121 (effective ~197, chat text faintly
+                    // through). Light floor removed, back to the
+                    // natural slider value; dark floor 135 stays
+                    // exactly as device-approved. Zones unchanged:
+                    // matte dissipating to mid-Phi/A (235), solid
+                    // bar colour to mid-spacebar, no strip.
+                    if (flatPanel && zonedFrost && dark) {
+                        fillAlpha = Math.max(fillAlpha, scale(135));
                     }
                     if (flatPanel) {
                         // BOS 1.5.12 density gradient (see flatPanel): the
@@ -2642,14 +2657,19 @@ public final class GboardFrostedGlassRuntime {
                 .append(" crossWindowBlur=")
                 .append(canUseBackgroundBlur(root.getContext()))
                 .append('\n');
+        boolean dumpDark = (root.getContext().getResources()
+                .getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        int chromeTop = (dumpDark ? 64 : 84)
+                + Math.round(state.blurStrength * 0.55f);
+        if (state.zonedFrost && dumpDark) chromeTop = Math.max(chromeTop, 135);
         out.append("raisedFrost=").append(state.zonedFrost)
                 .append(" frostZones=solidTo0.902,matteTo0.515 frostMidPhiAS=0.55")
+                .append(" dark=").append(dumpDark)
                 .append(" rootThemeAlpha=")
                 .append(panelAlpha(Math.max(0, state.customOpacity)))
-                .append(" chromeTopAlpha=")
-                .append(state.zonedFrost
-                        ? Math.max(155, 84 + Math.round(state.blurStrength * 0.55f))
-                        : 84 + Math.round(state.blurStrength * 0.55f))
+                .append(" chromeTopAlpha=").append(chromeTop)
                 .append(" outline=always")
                 .append('\n');
         out.append("pass=").append(state.pass)
