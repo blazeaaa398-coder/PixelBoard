@@ -941,6 +941,7 @@ public final class GboardFrostedGlassRuntime {
                     bg.setFlatPanel(customOpacity >= 0);
                     bg.setBlurStrength(state.blurStrength);
                     bg.setZonedFrost(state.zonedFrost);
+                    bg.setPanelAlpha(state.customOpacity);
                 }
                 if (state.localRadiusPx != radiusPx || !shape.sameGeometry(state.localShape)) {
                     configureBlurDrawable(state.localBlurDrawable, radiusPx, shape, customOpacity >= 0);
@@ -977,6 +978,7 @@ public final class GboardFrostedGlassRuntime {
                         state.blurStrength, state.zonedFrost);
                 combined.updateBounds(shape, keyboardRoot.getWidth(), keyboardRoot.getHeight(),
                         joined || keptCorners, state.blurStrength, state.zonedFrost);
+                combined.setPanelAlpha(customOpacity);
                 combined.setFlatPanel(customOpacity >= 0);
                 combined.setBlurFailureListener(blurFailureListener(window, state));
                 keyboardRoot.setBackground(combined);
@@ -1228,6 +1230,11 @@ public final class GboardFrostedGlassRuntime {
             if (last instanceof TelegramGlassChrome glass) glass.setZonedFrost(zonedFrost);
         }
 
+        void setPanelAlpha(int panelAlpha) {
+            Drawable last = getDrawable(getNumberOfLayers() - 1);
+            if (last instanceof TelegramGlassChrome glass) glass.setPanelAlpha(panelAlpha);
+        }
+
         /** BOS 1.5.11: custom-transparency panels get the flat, edge-free chrome. */
         void setFlatPanel(boolean flat) {
             // BOS 1.5.27: this runs on every pre-draw pass; an unchanged
@@ -1376,6 +1383,11 @@ public final class GboardFrostedGlassRuntime {
         // Cached per size/theme/strength; a draw is one bitmap blit.
         private Bitmap pictureBitmap;
         private long pictureKey;
+        // BOS 1.5.32: Custom transparency alpha (0-255, -1 = theme).
+        // With the theme layer off (see applySurfaceOpacity) the
+        // picture itself carries the panel density, so its top alpha
+        // is exactly this slider value.
+        private int panelAlpha = -1;
         private float flatGradientTop;
         private float flatGradientBottom;
         private int flatGradientKey;
@@ -1398,6 +1410,13 @@ public final class GboardFrostedGlassRuntime {
         void setZonedFrost(boolean zonedFrost) {
             if (zonedFrost != this.zonedFrost) {
                 this.zonedFrost = zonedFrost;
+                invalidateSelf();
+            }
+        }
+
+        void setPanelAlpha(int panelAlpha) {
+            if (panelAlpha != this.panelAlpha) {
+                this.panelAlpha = panelAlpha;
                 invalidateSelf();
             }
         }
@@ -1585,21 +1604,30 @@ public final class GboardFrostedGlassRuntime {
          * full so it merges with the bottom bar. Cached per geometry.
          */
         /**
-         * BOS 1.5.31: pre-render the frost picture at half resolution
-         * (scaled up with filtering, so the grain reads soft, like
-         * frosted glass, not noise). Alpha profile follows the zoned
-         * anchors but starts from less than half the flat density, so
-         * the top of the panel keeps the previous transparent look and
-         * the picture never wipes the keyboard; only the bottom strip
-         * reaches the full measured bar colour. Deterministic value
-         * noise (coarse cloudy patches + fine grain) modulates alpha,
-         * fading out toward the bottom so the bar merge stays clean.
-         * Generated once per size/theme/strength, then blitted.
+         * BOS 1.5.32 (Bos spec 2026-12-18 evening): pre-render the
+         * frost picture at half resolution (scaled up with filtering,
+         * so the grain reads soft, like frosted glass, not noise).
+         * Not a rectangle and not a stripe: above the top of the A
+         * row (42% of panel height; dump geometry header 156 + Q row
+         * to y=331 of 789) the panel stays transparent at exactly the
+         * Custom transparency density, no grain. From the top of the
+         * A key the frost density grows in one smoothstep (zero slope
+         * at both ends, so no boundary line where it starts) down to
+         * full measured bar colour at the spacebar lower edge (93%),
+         * held full to the bottom. Grain amplitude grows with the
+         * frost and fades out again at the bottom, so the bar merge
+         * stays clean. One static bitmap, cached per
+         * size/theme/slider values; a draw is one blit, no per-frame
+         * work. The theme layer under it is off while the toggle is
+         * on (applySurfaceOpacity), otherwise it flattens this
+         * gradient to near-uniform, which is what 1.5.31 showed.
          */
         private Bitmap pictureFrost(RectF fillRect, boolean dark, int fillAlpha) {
             int w = Math.max(2, Math.round(fillRect.width()) / 2);
             int h = Math.max(2, Math.round(fillRect.height()) / 2);
-            long key = ((long) w << 42) ^ ((long) h << 21) ^ (fillAlpha << 1)
+            int topAlpha = panelAlpha >= 0 ? panelAlpha : fillAlpha;
+            long key = ((long) w << 42) ^ ((long) h << 21)
+                    ^ ((long) topAlpha << 9) ^ ((long) blurStrength << 1)
                     ^ (dark ? 1L : 0L);
             if (pictureBitmap != null && pictureKey == key
                     && !pictureBitmap.isRecycled()) {
@@ -1607,25 +1635,23 @@ public final class GboardFrostedGlassRuntime {
             }
             int topR = dark ? 34 : 246, topG = dark ? 48 : 249, topB = dark ? 64 : 252;
             int botR = dark ? 23 : 237, botG = dark ? 26 : 237, botB = dark ? 31 : 247;
-            float[] anchorY = {0f, 0.40f, 0.52f, 0.59f, 0.73f, 0.79f, 0.90f, 1f};
-            float[] anchorS = {0f, 0f, 0.08f, 0.18f, 0.38f, 0.62f, 1f, 1f};
-            float topAlpha = fillAlpha * 0.45f;
+            // Frost starts at the top of the A row, full at the
+            // spacebar lower edge; one smoothstep between, flat above.
+            final float frostStart = 0.42f;
+            final float frostFull = 0.93f;
             int[] pixels = new int[w * h];
             for (int y = 0; y < h; y++) {
                 float fy = y / (float) (h - 1);
-                float s = 0f;
-                for (int a = 1; a < anchorY.length; a++) {
-                    if (fy <= anchorY[a]) {
-                        float span = anchorY[a] - anchorY[a - 1];
-                        float tt = span <= 0f ? 1f : (fy - anchorY[a - 1]) / span;
-                        float smooth = tt * tt * (3f - 2f * tt);
-                        s = anchorS[a - 1] + (anchorS[a] - anchorS[a - 1]) * smooth;
-                        break;
-                    }
-                    s = anchorS[a];
-                }
+                float tt = (fy - frostStart) / (frostFull - frostStart);
+                if (tt < 0f) tt = 0f;
+                if (tt > 1f) tt = 1f;
+                float s = tt * tt * (3f - 2f * tt);
                 float baseAlpha = topAlpha + (OPAQUE - topAlpha) * s;
-                float grainAmp = 17f * (1f - s);
+                // Grain only inside the frost: none above the A row,
+                // strongest mid-frost, none in the full bar strip.
+                // Blur strength slider scales it.
+                float grainAmp = 22f * (0.4f + blurStrength / 70f)
+                        * (float) Math.sin(Math.PI * Math.min(1f, s * 1.12f));
                 int r = Math.round(topR + (botR - topR) * s);
                 int g = Math.round(topG + (botG - topG) * s);
                 int b = Math.round(topB + (botB - topB) * s);
@@ -1771,6 +1797,7 @@ public final class GboardFrostedGlassRuntime {
                     if (state.chromeDrawable != null) {
                         state.chromeDrawable.setBlurStrength(state.blurStrength);
                         state.chromeDrawable.setZonedFrost(state.zonedFrost);
+                        state.chromeDrawable.setPanelAlpha(state.customOpacity);
                         state.chromeDrawable.setFlatPanel(state.customOpacity >= 0);
                     }
                     return;
@@ -1781,6 +1808,7 @@ public final class GboardFrostedGlassRuntime {
                     state.chromeDrawable.setShape(shape);
                     state.chromeDrawable.setBlurStrength(state.blurStrength);
                     state.chromeDrawable.setZonedFrost(state.zonedFrost);
+                    state.chromeDrawable.setPanelAlpha(state.customOpacity);
                     state.chromeDrawable.setFlatPanel(state.customOpacity >= 0);
                     state.chromeRootW = root.getWidth();
                     state.chromeRootH = root.getHeight();
@@ -1794,6 +1822,7 @@ public final class GboardFrostedGlassRuntime {
             if (shape == null) return;
             TelegramGlassChrome chrome = new TelegramGlassChrome(state.blurStrength, state.zonedFrost);
             chrome.setShape(shape);
+            chrome.setPanelAlpha(state.customOpacity);
             chrome.setFlatPanel(state.customOpacity >= 0);
             LayerDrawable combined = original == null
                     ? new LayerDrawable(new Drawable[]{chrome})
@@ -2594,6 +2623,13 @@ public final class GboardFrostedGlassRuntime {
                 .append(" crossWindowBlur=")
                 .append(canUseBackgroundBlur(root.getContext()))
                 .append('\n');
+        out.append("pictureFrost=").append(state.zonedFrost)
+                .append(" frostStartY=0.42 frostFullY=0.93")
+                .append(" rootThemeAlpha=")
+                .append(state.zonedFrost && state.rootOnlyPanel ? 0
+                        : panelAlpha(Math.max(0, state.customOpacity)))
+                .append(" pictureTopAlpha=").append(state.customOpacity)
+                .append('\n');
         out.append("pass=").append(state.pass)
                 .append(" heavyPasses=").append(state.heavyPasses)
                 .append(" localBlurAttempts=").append(state.localBlurAttempts)
@@ -2883,7 +2919,15 @@ public final class GboardFrostedGlassRuntime {
         if (customOpacity < 0) {
             alpha = saved.original;
         } else if (state.rootOnlyPanel) {
-            alpha = isRootSurfaceTag(tag) ? panelAlpha(customOpacity) : 0;
+            // BOS 1.5.32: with Picture frost on, the static picture is
+            // the panel and the theme layer under it goes fully
+            // transparent. In 1.5.31 the theme stayed at
+            // panelAlpha(150)=212 under the picture, flattening its
+            // gradient to an effective 221->255 (dump 2026-12-18
+            // 19:23), so the frost never showed. Toggle off restores
+            // the exact previous panelAlpha stack.
+            alpha = isRootSurfaceTag(tag)
+                    ? (state.zonedFrost ? 0 : panelAlpha(customOpacity)) : 0;
         } else {
             alpha = customOpacity;
         }
