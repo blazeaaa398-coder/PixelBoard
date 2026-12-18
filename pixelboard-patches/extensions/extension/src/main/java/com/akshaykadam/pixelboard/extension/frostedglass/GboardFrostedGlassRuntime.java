@@ -550,6 +550,7 @@ public final class GboardFrostedGlassRuntime {
                 state.blurStrength = GboardFrostedGlassSettingsRuntime.blurStrength();
                 state.zonedFrost = GboardFrostedGlassSettingsRuntime.zonedFrost();
                 state.frostStyle = GboardFrostedGlassSettingsRuntime.frostStyle();
+                state.frostedKeys = GboardFrostedGlassSettingsRuntime.frostedKeys();
                 state.radiusPx = GboardFrostedGlassSettingsRuntime.blurRadiusPx();
                 state.customOpacity = GboardFrostedGlassSettingsRuntime.customOpacityPercent();
                 state.customKeyOpacity = GboardFrostedGlassSettingsRuntime.customKeyOpacity();
@@ -2135,7 +2136,17 @@ public final class GboardFrostedGlassRuntime {
         if (decor == null) return;
         ensureTargets(decor, root, state);
         state.rootOnlyPanel = customOpacity >= 0 && rootSurfaceHasFill(state);
-        if (state.customKeyOpacity < 0) restoreKeyOpacity(state);
+        // BOS 1.5.46: frosted keycaps. No per-key backdrop blur
+        // exists for an IME on ColorOS (panel is opacity-only), so
+        // the cap fill goes matte translucent and the frost panel
+        // behind it shows through in the same tone: light white
+        // cap at 148, dark slate cap at 138. Letters are separate
+        // views and stay full strength; state-list press fills and
+        // the ripple foreground are untouched; popup windows are
+        // not in this decor, so popups stay solid and readable.
+        state.keyAlphaEffective = state.frostedKeys
+                ? (isNightMode() ? 138 : 148) : state.customKeyOpacity;
+        if (state.keyAlphaEffective < 0) restoreKeyOpacity(state);
         for (int i = 0; i < state.targets.size(); i++) {
             Target target = state.targets.get(i);
             View view = target.view.get();
@@ -2148,7 +2159,7 @@ public final class GboardFrostedGlassRuntime {
                 }
                 continue;
             }
-            if ((target.kinds & TARGET_KEY) != 0 && state.customKeyOpacity >= 0) {
+            if ((target.kinds & TARGET_KEY) != 0 && state.keyAlphaEffective >= 0) {
                 if ((target.kinds & TARGET_IDLE_FILL) != 0) {
                     applyIdleFillOpacity(view, view.getBackground(), state);
                 } else {
@@ -2156,7 +2167,7 @@ public final class GboardFrostedGlassRuntime {
                 }
             }
             // The action-key fill can be an image separate from its foreground icon.
-            if ((target.kinds & TARGET_ACTION_KEY) != 0 && state.customKeyOpacity >= 0) {
+            if ((target.kinds & TARGET_ACTION_KEY) != 0 && state.keyAlphaEffective >= 0) {
                 applyKeyOpacity(view, view.getBackground(), state);
                 if (view instanceof android.widget.ImageView image)
                     applyKeyOpacity(view, image.getDrawable(), state);
@@ -2755,6 +2766,7 @@ public final class GboardFrostedGlassRuntime {
         hash = hash * 31 + state.blurStrength;
         hash = hash * 31 + (state.zonedFrost ? 1 : 0);
         hash = hash * 31 + state.frostStyle;
+        hash = hash * 31 + (state.frostedKeys ? 1 : 0);
         hash = hash * 31 + (state.rootOnlyPanel ? 1 : 0);
         return treeSignature(root, root == null ? 0 : root.getWidth(), hash, 0);
     }
@@ -2851,6 +2863,8 @@ public final class GboardFrostedGlassRuntime {
                 .append(" rootThemeAlpha=")
                 .append(panelAlpha(Math.max(0, state.customOpacity)))
                 .append(" chromeTopAlpha=").append(chromeTop)
+                .append(" frostedKeys=").append(state.frostedKeys)
+                .append(" keyAlphaEffective=").append(state.keyAlphaEffective)
                 .append(" outline=always")
                 .append('\n');
         out.append("pass=").append(state.pass)
@@ -3361,6 +3375,13 @@ public final class GboardFrostedGlassRuntime {
     }
 
 
+    private static boolean isNightMode() {
+        return (android.content.res.Resources.getSystem()
+                .getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
     private static void applyKeyOpacity(View view, Drawable source, State state) {
         Drawable target = opacityTarget(source);
         if (target == null) return;
@@ -3377,7 +3398,8 @@ public final class GboardFrostedGlassRuntime {
             state.originalKeyAlphas.remove(target);
             return;
         }
-        int alpha = state.customKeyOpacity;
+        int alpha = state.keyAlphaEffective >= 0
+                ? state.keyAlphaEffective : state.customKeyOpacity;
         if (saved.requested != alpha || saved.observed != current) {
             if (current != alpha) setSurfaceAlpha(target, alpha);
             saved.requested = alpha;
@@ -3881,6 +3903,8 @@ public final class GboardFrostedGlassRuntime {
         int customOpacity;
         boolean rootOnlyPanel;
         int customKeyOpacity = -1;
+        boolean frostedKeys;
+        int keyAlphaEffective = -1;
         int blurStrength;
         boolean zonedFrost;
         int frostStyle;
