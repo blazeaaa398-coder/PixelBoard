@@ -1320,15 +1320,6 @@ public final class GboardFrostedGlassRuntime {
             if (last instanceof TelegramGlassChrome glass) glass.setFrostStyle(frostStyle);
         }
 
-        void setThemeColor(int themeColor) {
-            if (themeColor != this.themeColor) {
-                this.themeColor = themeColor;
-                flatGradient = null;
-                outlineGradient = null;
-                invalidateSelf();
-            }
-        }
-
         void setPanelAlpha(int panelAlpha) {
             Drawable last = getDrawable(getNumberOfLayers() - 1);
             if (last instanceof TelegramGlassChrome glass) glass.setPanelAlpha(panelAlpha);
@@ -1525,6 +1516,15 @@ public final class GboardFrostedGlassRuntime {
             int next = frostStyle == 1 ? 1 : 0;
             if (next != this.frostStyle) {
                 this.frostStyle = next;
+                invalidateSelf();
+            }
+        }
+
+        void setThemeColor(int themeColor) {
+            if (themeColor != this.themeColor) {
+                this.themeColor = themeColor;
+                flatGradient = null;
+                outlineGradient = null;
                 invalidateSelf();
             }
         }
