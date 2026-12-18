@@ -894,7 +894,7 @@ public final class GboardFrostedGlassRuntime {
                     bg.setFlatPanel(customOpacity >= 0);
                 }
                 if (state.localRadiusPx != radiusPx || !shape.sameGeometry(state.localShape)) {
-                    configureBlurDrawable(state.localBlurDrawable, radiusPx, shape);
+                    configureBlurDrawable(state.localBlurDrawable, radiusPx, shape, customOpacity >= 0);
                     ((ThemeBlurBackground) state.localCombinedBackground).updateBounds(
                             shape, keyboardRoot.getWidth(), keyboardRoot.getHeight(),
                             joined || keptCorners, state.blurStrength);
@@ -907,7 +907,7 @@ public final class GboardFrostedGlassRuntime {
             }
             Object blurDrawable = null;
             try {
-                blurDrawable = createBackgroundBlurDrawable(keyboardRoot, radiusPx, shape);
+                blurDrawable = createBackgroundBlurDrawable(keyboardRoot, radiusPx, shape, customOpacity >= 0);
             } catch (ReflectiveOperationException unavailable) {
                 // OEM RenderNode is a separate fallback, not a reason to invent geometry.
             }
@@ -1015,7 +1015,7 @@ public final class GboardFrostedGlassRuntime {
     }
 
     private static Object createBackgroundBlurDrawable(View target, int radiusPx,
-            GboardFrostedGlassShape shape)
+            GboardFrostedGlassShape shape, boolean flatPanel)
             throws ReflectiveOperationException {
         if (BLUR_DRAW_FAILURES.get() >= MAX_BLUR_DRAW_FAILURES) return null;
         Method getViewRoot = View.class.getDeclaredMethod("getViewRootImpl");
@@ -1030,7 +1030,7 @@ public final class GboardFrostedGlassRuntime {
         if (!(drawable instanceof Drawable)) {
             return null;
         }
-        configureBlurDrawable(drawable, radiusPx, shape);
+        configureBlurDrawable(drawable, radiusPx, shape, flatPanel);
         Method setVisible = drawable.getClass().getDeclaredMethod(
                 "setVisible", boolean.class, boolean.class);
         setVisible.setAccessible(true);
@@ -1049,7 +1049,8 @@ public final class GboardFrostedGlassRuntime {
     }
 
     private static void configureBlurDrawable(Object drawable, int radiusPx,
-            GboardFrostedGlassShape shape) throws ReflectiveOperationException {
+            GboardFrostedGlassShape shape, boolean flatPanel)
+            throws ReflectiveOperationException {
         Method setRadius = drawable.getClass().getDeclaredMethod("setBlurRadius", int.class);
         setRadius.setAccessible(true);
         setRadius.invoke(drawable, radiusPx);
@@ -1058,7 +1059,8 @@ public final class GboardFrostedGlassRuntime {
                     float.class, float.class, float.class, float.class);
             setCorners.setAccessible(true);
             setCorners.invoke(drawable, shape.topLeft, shape.topRight,
-                    shape.bottomLeft, shape.bottomRight);
+                    flatPanel ? 0f : shape.bottomLeft,
+                    flatPanel ? 0f : shape.bottomRight);
         } catch (NoSuchMethodException unavailable) {
             if (!shape.isUniform()) throw unavailable;
             Method setCorner = drawable.getClass().getDeclaredMethod("setCornerRadius", float.class);
@@ -1132,11 +1134,13 @@ public final class GboardFrostedGlassRuntime {
         /** {@code ownOutline}: the outline follows {@code shape}, not the theme layer. */
         void updateBounds(GboardFrostedGlassShape shape, int width, int height, boolean ownOutline,
                 int blurStrength) {
-            shapePath = shape.path(0, 0);
-            joinedPath = ownOutline ? shapePath : null;
             lastShape = shape;
             lastWidth = width;
             lastHeight = height;
+            // BOS 1.5.18: flat panel outline is the full panel, top
+            // corners rounded, bottom square so it merges into the bar.
+            shapePath = flatPanel ? flatPath(shape, width, height) : shape.path(0, 0);
+            joinedPath = ownOutline || flatPanel ? shapePath : null;
             // Blur is the layer before the glass chrome (last layer).
             // BOS 1.5.17: in flat mode the blur covers the full panel,
             // not only the inset shape rectangle: Bos screenshots
@@ -1146,12 +1150,7 @@ public final class GboardFrostedGlassRuntime {
             // glass stack existed only inside shape.bounds, so its
             // edges drew the contour no container suppression could
             // remove. Full-bounds blur+chrome makes one uniform panel.
-            if (flatPanel) {
-                setLayerInset(getNumberOfLayers() - 2, 0, 0, 0, 0);
-            } else {
-                setLayerInset(getNumberOfLayers() - 2, shape.bounds.left, shape.bounds.top,
-                        width - shape.bounds.right, height - shape.bounds.bottom);
-            }
+            applyLayerInsets(shape, width, height);
             Drawable last = getDrawable(getNumberOfLayers() - 1);
             if (last instanceof TelegramGlassChrome glass) {
                 glass.setShape(shape);
@@ -1164,17 +1163,55 @@ public final class GboardFrostedGlassRuntime {
             flatPanel = flat;
             Drawable last = getDrawable(getNumberOfLayers() - 1);
             if (last instanceof TelegramGlassChrome glass) glass.setFlatPanel(flat);
-            // Re-apply the blur inset for the new mode (BOS 1.5.17).
+            // Re-apply the layer insets for the new mode (BOS 1.5.17/1.5.18).
             if (lastShape != null && lastWidth > 0 && lastHeight > 0) {
-                if (flat) {
-                    setLayerInset(getNumberOfLayers() - 2, 0, 0, 0, 0);
-                } else {
-                    setLayerInset(getNumberOfLayers() - 2, lastShape.bounds.left,
-                            lastShape.bounds.top, lastWidth - lastShape.bounds.right,
-                            lastHeight - lastShape.bounds.bottom);
-                }
+                shapePath = flat ? flatPath(lastShape, lastWidth, lastHeight)
+                        : lastShape.path(0, 0);
+                if (flat) joinedPath = shapePath;
+                applyLayerInsets(lastShape, lastWidth, lastHeight);
             }
             invalidateSelf();
+        }
+
+
+        /**
+         * BOS 1.5.18: Bos screenshot after 1.5.17 still showed the
+         * outline (measured 224,225,230 in the side margins against
+         * 226,227,232 inside the shape) and new rounded bottom
+         * corners. Cause: blur+chrome were expanded to the full panel
+         * in 1.5.17, but the theme layer under them still painted
+         * only inside the inset shape rectangle, so the inside kept
+         * one extra fill layer; and the chrome fill was clipped by
+         * the shape's rounded radii at the full bounds, rounding the
+         * bottom corners against the bar. Fix: in flat mode expand
+         * the theme layer by the shape margins (negative insets) so
+         * it fills the whole panel like blur+chrome, and clip the
+         * chrome/blur/outline with square bottom corners. The
+         * approved bottom gradient and bar colour are unchanged.
+         */
+        private void applyLayerInsets(GboardFrostedGlassShape shape, int width, int height) {
+            if (flatPanel) {
+                setLayerInset(getNumberOfLayers() - 2, 0, 0, 0, 0);
+                if (theme != null) {
+                    setLayerInset(0, -shape.bounds.left, -shape.bounds.top,
+                            -(width - shape.bounds.right),
+                            -(height - shape.bounds.bottom));
+                }
+            } else {
+                setLayerInset(getNumberOfLayers() - 2, shape.bounds.left, shape.bounds.top,
+                        width - shape.bounds.right, height - shape.bounds.bottom);
+                if (theme != null) setLayerInset(0, 0, 0, 0, 0);
+            }
+        }
+
+        /** Full-panel path: shape top corners, square bottom (BOS 1.5.18). */
+        private static Path flatPath(GboardFrostedGlassShape shape, int width, int height) {
+            Path path = new Path();
+            path.addRoundRect(new RectF(0, 0, width, height),
+                    new float[]{shape.topLeft, shape.topLeft,
+                            shape.topRight, shape.topRight, 0f, 0f, 0f, 0f},
+                    Path.Direction.CW);
+            return path;
         }
 
         /** Sets or clears ({@code tint == null}) the margin fill; true when it changed. */
@@ -1286,6 +1323,10 @@ public final class GboardFrostedGlassRuntime {
                 RectF rect = new RectF(current.bounds);
                 rect.offset(bounds.left, bounds.top);
                 float[] radii = current.pathRadii();
+                // BOS 1.5.18: flat fill reaches the panel bottom, so
+                // its bottom corners stay square and merge into the
+                // bar; the shape radii rounded them (Bos screenshot).
+                if (flatPanel) radii[4] = radii[5] = radii[6] = radii[7] = 0f;
                 // A docked keyboard is square at the bottom; the tile look lives on the
                 // top edge, so give square top corners a small radius for the rim only.
                 if (radii[0] == 0 && radii[2] == 0) {
