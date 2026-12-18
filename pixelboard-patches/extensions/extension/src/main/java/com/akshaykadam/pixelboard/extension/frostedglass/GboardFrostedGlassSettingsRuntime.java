@@ -14,6 +14,11 @@ public final class GboardFrostedGlassSettingsRuntime {
         }
     }
 
+    /** True when preferences are actually readable right now. */
+    public static boolean settingsAvailable() {
+        return prefs() != null;
+    }
+
     public static boolean isEnabled() {
         try {
             return GboardFrostedGlassSettings.readEnabled(prefs());
