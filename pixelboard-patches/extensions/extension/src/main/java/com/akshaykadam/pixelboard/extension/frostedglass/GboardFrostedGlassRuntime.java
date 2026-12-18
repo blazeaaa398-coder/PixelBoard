@@ -480,8 +480,6 @@ public final class GboardFrostedGlassRuntime {
         resumeFromHide(state);
         state.settingsLoaded = false;
         state.structureDirty = true;
-        // TEMPORARY DIAGNOSTIC (BOS 1.5.19): one hierarchy dump per show.
-        state.diagnosticPending = true;
         installDecorLayoutObserver(window, context, decor, state);
         verifyAndApply(window, context, state);
     }
@@ -535,7 +533,6 @@ public final class GboardFrostedGlassRuntime {
                     applyWindowBlur(window, root, shape, radiusPx, customOpacity, state);
                     reconcileWindowStrip(window, root, customOpacity, state);
                     state.ready = true;
-                    diagnosticAfterApply(window, context, root, state);
                     return;
                 }
                 window.setBackgroundBlurRadius(0);
@@ -547,7 +544,6 @@ public final class GboardFrostedGlassRuntime {
             // Window outline cannot express asymmetric corners or exclude the nav area.
             if (applyMiuiLocalBlur(window, decor, root, radiusPx, customOpacity, state)) {
                 state.ready = true;
-                diagnosticAfterApply(window, context, root, state);
                 return;
             }
             GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, root.getBackground());
@@ -565,81 +561,16 @@ public final class GboardFrostedGlassRuntime {
                 ensureGlassChrome(root, state);
                 state.applied = true;
                 state.ready = true;
-                diagnosticAfterApply(window, context, root, state);
                 return;
             }
             applyWindowBlur(window, root, shape, radiusPx, customOpacity, state);
             reconcileWindowStrip(window, root, customOpacity, state);
             state.ready = true;
-            diagnosticAfterApply(window, context, root, state);
         } catch (Throwable ignored) {
             disable(window);
         }
     }
 
-
-    /**
-     * TEMPORARY DIAGNOSTIC (BOS 1.5.19, diagnostic build): after the first
-     * successful apply of a show in custom-transparency mode, dump the view
-     * hierarchy + drawable styling to Downloads/pixelboard-dump.txt to find
-     * the white rectangle contour from data. Remove with
-     * GboardFrostedGlassDiagnosticDump once found. Gradient/bar/keys/blur
-     * are untouched by this.
-     */
-    private static void diagnosticAfterApply(Window window, Context context, View root,
-            State state) {
-        try {
-            if (!state.diagnosticPending || state.customOpacity < 0 || root == null) return;
-            state.diagnosticPending = false;
-            StringBuilder info = new StringBuilder();
-            info.append("settings blurStrength=").append(state.blurStrength)
-                    .append(" radiusPx=").append(state.radiusPx)
-                    .append(" customOpacity=").append(state.customOpacity)
-                    .append(" customKeyOpacity=").append(state.customKeyOpacity)
-                    .append(" rootOnlyPanel=").append(state.rootOnlyPanel)
-                    .append(" navigationEnabled=").append(state.navigationEnabled)
-                    .append(" navigationJoined=").append(state.navigationJoined)
-                    .append(" seamlessGlass=").append(state.seamlessGlass)
-                    .append(" seamlessWindowAlpha=").append(state.seamlessWindowAlpha)
-                    .append(" windowBackgroundChanged=").append(state.windowBackgroundChanged)
-                    .append(" windowBlurApplied=").append(state.windowBlurApplied)
-                    .append(" navReason=").append(state.navReason).append('\n');
-            info.append("localShape=").append(shapeInfo(state.localShape))
-                    .append(" windowShape=").append(shapeInfo(state.windowShape)).append('\n');
-            int[] loc = new int[2];
-            root.getLocationOnScreen(loc);
-            info.append("keyboardRoot=").append(root.getClass().getName())
-                    .append(" tag=").append(root.getTag() instanceof String t && t.contains(".") ? t : "?")
-                    .append(" screen=[").append(loc[0]).append(',').append(loc[1])
-                    .append("..").append(loc[0] + root.getWidth()).append(',')
-                    .append(loc[1] + root.getHeight()).append(']');
-            java.util.Map<String, Object> named = new java.util.LinkedHashMap<>();
-            named.put("rootBackground", root.getBackground());
-            named.put("rootForeground", root.getForeground());
-            named.put("localOriginalBackground(theme layer source)", state.localOriginalBackground);
-            named.put("localCombinedBackground(theme+blur+chrome)", state.localCombinedBackground);
-            named.put("localBlurDrawable", state.localBlurDrawable);
-            named.put("localBlurView", state.localBlurView);
-            named.put("chromeOriginal", state.chromeOriginal);
-            named.put("chromeCombined", state.chromeCombined);
-            named.put("chromeDrawable", state.chromeDrawable);
-            named.put("chromeView", state.chromeView);
-            named.put("originalWindowBackground", state.originalWindowBackground);
-            named.put("navTint", state.navTint);
-            named.put("navInput", state.navInput);
-            named.put("marginTintHolder", state.margin);
-            GboardFrostedGlassDiagnosticDump.schedule(window, context, root,
-                    info.toString(), named);
-        } catch (Throwable ignored) {
-            // Diagnostics must never break the keyboard.
-        }
-    }
-
-    private static String shapeInfo(GboardFrostedGlassShape shape) {
-        if (shape == null) return "null";
-        return "bounds=" + shape.bounds + " radii[tl,tr,bl,br]=[" + shape.topLeft + ","
-                + shape.topRight + "," + shape.bottomLeft + "," + shape.bottomRight + "]";
-    }
 
     private static void applyWindowBlur(Window window, View root, GboardFrostedGlassShape shape,
             int radiusPx, int customOpacity, State state) {
@@ -1781,6 +1712,22 @@ public final class GboardFrostedGlassRuntime {
      */
     private static void suppressStripRectangles(View decor, View root, State state) {
         if (root == null || root.getWidth() <= 0) return;
+        // BOS 1.5.20: the diagnostic dump (1.5.19, Bos device) showed no
+        // view matching the white-square contour: every strip/container
+        // background was already alpha 0. The only layer with the
+        // contour geometry is the root itself
+        // (.keyboard-base-area.keyboard-outline): elevation 24, clip to
+        // an outline of radius 84px, and suppressContainer explicitly
+        // skipped it. Its outline shadow shows through the translucent
+        // flat panel as a darker band one radius wide along the top
+        // and sides (measured 238,239,244 in the band against
+        // 244,245,250 inside, straight inner edge 84px from the panel
+        // edges, identical over different app backgrounds) - the
+        // rectangle Bos kept seeing. Zero the root elevation/shadow in
+        // root-only custom mode like every other container; the
+        // original is restored by restoreStripSuppressions. The root
+        // background (theme + chrome gradient) is untouched.
+        suppressElevation(root, state);
         // Ancestors between the root and the decor are nested containers
         // too; their border/fill/shadow is the same perimeter contour.
         android.view.ViewParent parent = root.getParent();
@@ -3172,8 +3119,6 @@ public final class GboardFrostedGlassRuntime {
         boolean blurDrawFailureCounted;
         String navReason = "";
         boolean hiding;
-        // TEMPORARY DIAGNOSTIC (BOS 1.5.19): dump once per show.
-        boolean diagnosticPending;
         Runnable hideRestore;
         View hideRestoreHost;
         final int[] location = new int[2];
