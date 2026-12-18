@@ -1259,6 +1259,8 @@ public final class GboardFrostedGlassRuntime {
         // BOS 1.5.17: flat (custom-transparency) mode expands the blur
         // and chrome to the full panel bounds (see TelegramGlassChrome).
         private boolean flatPanel;
+        private Drawable themeColorSource;
+        private int themeColorValue = -1;
         private GboardFrostedGlassShape lastShape;
         private int lastWidth;
         private int lastHeight;
@@ -1294,6 +1296,12 @@ public final class GboardFrostedGlassRuntime {
                 glass.setShape(shape);
                 glass.setBlurStrength(blurStrength);
                 glass.setZonedFrost(zonedFrost);
+                // BOS 1.5.47: theme colour follows the selected theme.
+                if (theme != null && themeColorSource != theme) {
+                    themeColorSource = theme;
+                    themeColorValue = sampleThemeColorStandalone(theme);
+                }
+                glass.setThemeColor(themeColorValue);
             }
         }
 
@@ -1310,6 +1318,15 @@ public final class GboardFrostedGlassRuntime {
         void setFrostStyle(int frostStyle) {
             Drawable last = getDrawable(getNumberOfLayers() - 1);
             if (last instanceof TelegramGlassChrome glass) glass.setFrostStyle(frostStyle);
+        }
+
+        void setThemeColor(int themeColor) {
+            if (themeColor != this.themeColor) {
+                this.themeColor = themeColor;
+                flatGradient = null;
+                outlineGradient = null;
+                invalidateSelf();
+            }
         }
 
         void setPanelAlpha(int panelAlpha) {
@@ -1457,6 +1474,15 @@ public final class GboardFrostedGlassRuntime {
         private boolean zonedFrost;
         // BOS 1.5.44: 0 fade after ASD, 1 fade at toolbar.
         private int frostStyle;
+        // BOS 1.5.47: sampled colour of the selected Gboard theme
+        // background (-1 = unknown, measured stock colours used).
+        // Bos 2026-12-18 22:00: changing the keyboard theme broke
+        // the merge with the bottom bar, because the gradient
+        // bottom was hardcoded to the System Auto colours. The
+        // bottom now is the theme colour itself and dark/light
+        // follows its luminance, so Default Dark on a light
+        // system and colour themes merge too.
+        private int themeColor = -1;
         private LinearGradient flatGradient;
         // BOS 1.5.34: Custom transparency alpha (0-255, -1 = theme),
         // kept in sync for diagnostics; the approved panel stack
@@ -1597,10 +1623,12 @@ public final class GboardFrostedGlassRuntime {
                     // BOS 1.5.42: flat mode fills the path itself (see
                     // below); only the non-flat chrome still clips.
                     if (!flatPanel) canvas.clipPath(path);
-                    boolean dark = (android.content.res.Resources.getSystem()
-                            .getConfiguration().uiMode
-                            & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                            == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+                    boolean dark = themeColor >= 0
+                            ? luminance(themeColor) < 0.5f
+                            : (android.content.res.Resources.getSystem()
+                                    .getConfiguration().uiMode
+                                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
                     paint.setStyle(Paint.Style.FILL);
                     // Tinted frosted fill like Telegram's bar: deep blue-grey
                     // in dark, milky white in light; stronger with blur.
@@ -1833,12 +1861,26 @@ public final class GboardFrostedGlassRuntime {
 
         private LinearGradient flatGradient(RectF rect, boolean dark, int fillAlpha) {
             int key = ((dark ? 1 : 0) << 20) | (fillAlpha << 4)
-                    | ((zonedFrost ? 1 : 0) << 2) | frostStyle;
+                    | ((zonedFrost ? 1 : 0) << 2) | frostStyle
+                    ^ themeColor;
             if (flatGradient != null && flatGradientKey == key
                     && flatGradientTop == rect.top && flatGradientBottom == rect.bottom) {
                 return flatGradient;
             }
             int topR = dark ? 34 : 246, topG = dark ? 48 : 249, topB = dark ? 64 : 252;
+            if (themeColor >= 0) {
+                // Top stays a lightened tint of the theme colour,
+                // close to the approved stock top for System Auto.
+                int liftR = dark ? 70 : 255, liftG = dark ? 95 : 255,
+                        liftB = dark ? 125 : 255;
+                float lift = dark ? 0.25f : 0.45f;
+                topR = Math.round(Color.red(themeColor)
+                        + (liftR - Color.red(themeColor)) * lift);
+                topG = Math.round(Color.green(themeColor)
+                        + (liftG - Color.green(themeColor)) * lift);
+                topB = Math.round(Color.blue(themeColor)
+                        + (liftB - Color.blue(themeColor)) * lift);
+            }
             // BOS 1.5.13: bottom colour measured from Bos screenshots
             // 2026-12-18 against the actual navigation bar strip under
             // the keyboard (light 237,237,247; dark 23,26,31). The
@@ -1847,6 +1889,11 @@ public final class GboardFrostedGlassRuntime {
             // system/Gboard coloured and can differ per app theme;
             // these are the measured stock values.
             int botR = dark ? 23 : 237, botG = dark ? 26 : 237, botB = dark ? 31 : 247;
+            if (themeColor >= 0) {
+                botR = Color.red(themeColor);
+                botG = Color.green(themeColor);
+                botB = Color.blue(themeColor);
+            }
             // BOS 1.5.34 raised frost anchors (fraction of panel
             // height, fraction of the way from the approved flat
             // density to full bar colour): above the A-row top
@@ -1958,6 +2005,11 @@ public final class GboardFrostedGlassRuntime {
             return flatGradient;
         }
 
+        private static float luminance(int color) {
+            return (0.299f * Color.red(color) + 0.587f * Color.green(color)
+                    + 0.114f * Color.blue(color)) / 255f;
+        }
+
         private int scale(int value) {
             return Math.round(value * alpha / (float) OPAQUE);
         }
@@ -1989,6 +2041,56 @@ public final class GboardFrostedGlassRuntime {
      * present even when ColorOS keeps cross-window blur off. Restored by
      * {@link #restoreGlassChrome} on disable; a theme swap is adopted, never stacked.
      */
+    /**
+     * BOS 1.5.47: average colour of a theme background drawable,
+     * rendered offscreen at 16x16. Works for any theme drawable
+     * (solid, gradient, image theme average); -1 when it paints
+     * nothing. Cached by drawable identity in State.
+     */
+    private static int sampleThemeColor(Drawable source, State state) {
+        if (source == null) return -1;
+        if (state.chromeThemeSource == source) return state.chromeThemeColor;
+        int result = -1;
+        try {
+            Drawable copy = source.getConstantState() != null
+                    ? source.getConstantState().newDrawable().mutate() : source;
+            android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(
+                    16, 16, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+            Rect oldBounds = new Rect(copy.getBounds());
+            copy.setBounds(0, 0, 16, 16);
+            copy.setAlpha(OPAQUE);
+            copy.draw(canvas);
+            copy.setBounds(oldBounds);
+            long r = 0, g = 0, b = 0, a = 0;
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 16; x++) {
+                    int pixel = bitmap.getPixel(x, y);
+                    int alpha = Color.alpha(pixel);
+                    if (alpha == 0) continue;
+                    r += (long) Color.red(pixel) * alpha;
+                    g += (long) Color.green(pixel) * alpha;
+                    b += (long) Color.blue(pixel) * alpha;
+                    a += alpha;
+                }
+            }
+            bitmap.recycle();
+            if (a > 0) {
+                result = Color.rgb((int) (r / a), (int) (g / a), (int) (b / a));
+            }
+        } catch (Throwable ignored) {
+            result = -1;
+        }
+        state.chromeThemeSource = source;
+        state.chromeThemeColor = result;
+        return result;
+    }
+
+    private static int sampleThemeColorStandalone(Drawable source) {
+        State scratch = new State();
+        return sampleThemeColor(source, scratch);
+    }
+
     private static void ensureGlassChrome(View root, State state) {
         try {
             if (root == null) return;
@@ -2004,6 +2106,8 @@ public final class GboardFrostedGlassRuntime {
                         state.chromeDrawable.setFrostStyle(state.frostStyle);
                         state.chromeDrawable.setPanelAlpha(state.customOpacity);
                         state.chromeDrawable.setFlatPanel(state.customOpacity >= 0);
+                        state.chromeDrawable.setThemeColor(
+                                sampleThemeColor(state.chromeOriginal, state));
                     }
                     return;
                 }
@@ -2016,6 +2120,8 @@ public final class GboardFrostedGlassRuntime {
                     state.chromeDrawable.setFrostStyle(state.frostStyle);
                     state.chromeDrawable.setPanelAlpha(state.customOpacity);
                     state.chromeDrawable.setFlatPanel(state.customOpacity >= 0);
+                    state.chromeDrawable.setThemeColor(
+                            sampleThemeColor(state.chromeOriginal, state));
                     state.chromeRootW = root.getWidth();
                     state.chromeRootH = root.getHeight();
                 }
@@ -2031,6 +2137,7 @@ public final class GboardFrostedGlassRuntime {
             chrome.setShape(shape);
             chrome.setPanelAlpha(state.customOpacity);
             chrome.setFlatPanel(state.customOpacity >= 0);
+            chrome.setThemeColor(sampleThemeColor(original, state));
             LayerDrawable combined = original == null
                     ? new LayerDrawable(new Drawable[]{chrome})
                     : new LayerDrawable(new Drawable[]{original, chrome});
@@ -2863,6 +2970,8 @@ public final class GboardFrostedGlassRuntime {
                 .append(" rootThemeAlpha=")
                 .append(panelAlpha(Math.max(0, state.customOpacity)))
                 .append(" chromeTopAlpha=").append(chromeTop)
+                .append(" themeColor=").append(state.chromeThemeColor < 0 ? "stock"
+                        : Integer.toHexString(state.chromeThemeColor))
                 .append(" frostedKeys=").append(state.frostedKeys)
                 .append(" keyAlphaEffective=").append(state.keyAlphaEffective)
                 .append(" outline=always")
@@ -3926,6 +4035,8 @@ public final class GboardFrostedGlassRuntime {
         Drawable chromeOriginal;
         Drawable chromeCombined;
         TelegramGlassChrome chromeDrawable;
+        Drawable chromeThemeSource;
+        int chromeThemeColor = -1;
         boolean windowBackgroundChanged;
         boolean windowBlurApplied;
         Drawable originalWindowBackground;
