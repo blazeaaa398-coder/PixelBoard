@@ -734,7 +734,7 @@ public final class GboardFrostedGlassRuntime {
         if (!NavigationSurface.usesWindowStrip(root)) return -1;
         Drawable theme = state.localBlurDrawable != null
                 ? state.localOriginalBackground : root.getBackground();
-        int alpha = customOpacity >= 0 ? customOpacity
+        int alpha = customOpacity >= 0 ? panelAlpha(customOpacity)
                 : effectiveAlpha(navigationTint(root, theme, state));
         return alpha >= 0 && alpha < OPAQUE ? alpha : -1;
     }
@@ -826,6 +826,12 @@ public final class GboardFrostedGlassRuntime {
     }
 
     private static Drawable navigationTint(View root, Drawable theme, State state) {
+        // BOS 1.5.10: in custom-transparency mode the root alone paints the
+        // panel (see applySurfaceOpacity), so the strip continues the root
+        // tint/alpha, not the now-transparent body surface.
+        if (state.customOpacity >= 0 && state.rootOnlyPanel) {
+            return opacityTarget(theme);
+        }
         // Official color themes may intentionally give the outline/header a different
         // shade. Continue the key area's actual palette and its live color filter.
         Drawable body = navigationTheme(root, state);
@@ -1432,6 +1438,7 @@ public final class GboardFrostedGlassRuntime {
     private static void applyThemeOpacity(View decor, View root, int customOpacity, State state) {
         if (decor == null) return;
         ensureTargets(decor, root, state);
+        state.rootOnlyPanel = customOpacity >= 0 && rootSurfaceHasFill(state);
         if (state.customKeyOpacity < 0) restoreKeyOpacity(state);
         for (int i = 0; i < state.targets.size(); i++) {
             Target target = state.targets.get(i);
@@ -1472,6 +1479,14 @@ public final class GboardFrostedGlassRuntime {
      * background after its blur layer; no blur region is added. Full-width keyboards are untouched.
      */
     private static void applyMarginTint(View root, State state) {
+        // BOS 1.5.10: the root already paints the margin at panel alpha;
+        // an extra margin tint would stack a second layer there.
+        if (state.rootOnlyPanel) {
+            state.margin = null;
+            if (state.localCombinedBackground instanceof ThemeBlurBackground bg
+                    && bg.setMargin(null, null)) root.invalidate();
+            return;
+        }
         if (!(state.localCombinedBackground instanceof ThemeBlurBackground background)
                 || state.localBlurView != root) {
             state.margin = null;
@@ -1569,6 +1584,54 @@ public final class GboardFrostedGlassRuntime {
         }
     }
 
+
+    /** Combined alpha of two stacked layers at {@code alpha} each. */
+    static int panelAlpha(int alpha) {
+        int a = Math.max(0, Math.min(OPAQUE, alpha));
+        return OPAQUE - Math.round((OPAQUE - a) * (OPAQUE - a) / (float) OPAQUE);
+    }
+
+    private static boolean isRootSurfaceTag(String tag) {
+        return KEYBOARD_ROOT_TAG.equals(tag) || FLOATING_KEYBOARD_ROOT_TAG.equals(tag);
+    }
+
+    /** True when the discovered root surface actually paints a fill. */
+    private static boolean rootSurfaceHasFill(State state) {
+        for (int i = 0; i < state.targets.size(); i++) {
+            Target target = state.targets.get(i);
+            if ((target.kinds & TARGET_SURFACE) == 0 || !isRootSurfaceTag(target.tag)) continue;
+            View view = target.view.get();
+            if (view == null) continue;
+            Drawable background = view == state.localBlurView && state.localBlurDrawable != null
+                    && view.getBackground() == state.localCombinedBackground
+                    ? state.localOriginalBackground
+                    : view == state.chromeView && view.getBackground() == state.chromeCombined
+                    ? state.chromeOriginal : view.getBackground();
+            return drawableHasFill(opacityTarget(background), 0);
+        }
+        return false;
+    }
+
+    private static boolean drawableHasFill(Drawable drawable, int depth) {
+        if (drawable == null || depth > 4) return false;
+        if (drawable instanceof GradientDrawable gradient) {
+            if (gradient.getColors() != null) return true;
+            return gradient.getColor() != null
+                    && Color.alpha(gradient.getColor().getDefaultColor()) > 0;
+        }
+        if (drawable instanceof ColorDrawable color) {
+            return Color.alpha(color.getColor()) > 0;
+        }
+        if (drawable instanceof LayerDrawable layers) {
+            for (int i = 0; i < layers.getNumberOfLayers(); i++) {
+                if (drawableHasFill(opacityTarget(layers.getDrawable(i)), depth + 1)) return true;
+            }
+            return false;
+        }
+        // Unknown drawable kinds (bitmap, vector, ...) paint something.
+        return true;
+    }
+
     private static void applySurfaceOpacity(View view, String tag, int customOpacity,
             State state) {
         Drawable background = view == state.localBlurView && state.localBlurDrawable != null
@@ -1583,10 +1646,21 @@ public final class GboardFrostedGlassRuntime {
             saved = new SurfaceAlpha(background.getAlpha());
             state.originalSurfaceAlphas.put(background, saved);
         }
-        int alpha = customOpacity >= 0 ? customOpacity : saved.original;
-        // BOS 1.5.9: no body-area multiplier. Header and body surfaces share
-        // this one alpha formula from Custom transparency, so the whole panel
-        // is uniform and changes evenly with the setting (Bos 2026-12-18).
+        // BOS 1.5.10: the inset body/header surfaces stack a second layer
+        // over the root, so equal alphas still left a visible rectangle
+        // edge against the root-only margin (Bos screenshot 2026-12-18).
+        // Paint the panel once, on the root, at the combined alpha the
+        // header/body stack had before; inset surfaces go transparent.
+        // One layer, no inset edge, same density as the old header, and
+        // Custom transparency still drives the whole panel evenly.
+        int alpha;
+        if (customOpacity < 0) {
+            alpha = saved.original;
+        } else if (state.rootOnlyPanel) {
+            alpha = isRootSurfaceTag(tag) ? panelAlpha(customOpacity) : 0;
+        } else {
+            alpha = customOpacity;
+        }
         int current = background.getAlpha();
         if (saved.requested != alpha || saved.observed != current) {
             if (current != alpha) setSurfaceAlpha(background, alpha);
@@ -2306,6 +2380,7 @@ public final class GboardFrostedGlassRuntime {
         boolean navigationJoined;
         int radiusPx;
         int customOpacity;
+        boolean rootOnlyPanel;
         int customKeyOpacity = -1;
         int blurStrength;
         int localRadiusPx;

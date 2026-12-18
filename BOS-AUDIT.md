@@ -219,3 +219,17 @@ the one applySurfaceOpacity alpha formula from Custom transparency.
 Keys, bar, panel shape and system navigation unchanged; 1.5.2-1.5.6
 variants not revived. Local rendering only, no new
 network/clipboard/identifier code or permissions. Not device-tested.
+
+Device verdict on 1.5.9 (2026-12-18): rectangle still visible. Root
+cause: equal alphas still stack — inset body/header surfaces paint a
+second layer over the root, so their area differs from the root-only
+margin and the inset edge shows. 1.5.10 paints the panel once, on the
+root, at the combined alpha of the old two-layer stack
+(panelAlpha = 255-(255-a)^2/255 from Custom transparency); inset
+header/body/candidate surfaces go transparent in custom mode when the
+root drawable has a fill (otherwise old behaviour). Same density as
+the old header, no inset edge, setting changes the whole panel evenly.
+Navigation strip tint follows the root; one-handed margin tint off in
+this mode (root already paints the margin). Local rendering only, no
+new network/clipboard/identifier code or permissions. Not
+device-tested.
