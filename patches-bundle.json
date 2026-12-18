@@ -1,7 +1,7 @@
 {
-  "version": "1.5.3",
-  "created_at": "2026-12-17T23:40:25",
-  "description": "BOS fork v1.5.3: matte white frosted board (dense milky veil, not transparency) + edge refraction chrome both themes; Android 17 bottom nav strip painted matte board color instead of stock white; keys flat stock; AI/Voice/Signature Bypass default off.",
-  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.5.3/patches-1.5.3.mpp",
+  "version": "1.5.4",
+  "created_at": "2026-12-18T00:16:11",
+  "description": "BOS fork v1.5.4: glass board redo - single rim (double outline removed), see-through tint so cross-window blur shows, soft edge light both themes; keys flat stock; AI/Voice/Signature Bypass default off.",
+  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.5.4/patches-1.5.4.mpp",
   "signature_download_url": ""
 }
