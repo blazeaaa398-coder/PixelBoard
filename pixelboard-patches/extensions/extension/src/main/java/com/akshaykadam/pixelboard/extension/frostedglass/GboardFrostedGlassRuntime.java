@@ -224,7 +224,6 @@ public final class GboardFrostedGlassRuntime {
         }
         ++state.layoutGeneration;
         state.hiding = true;
-        state.dumpWritten = false;
         if (state.blurCommitRedraw != null) {
             state.blurCommitPending = true;
         }
@@ -550,7 +549,6 @@ public final class GboardFrostedGlassRuntime {
                 state.blurStrength = GboardFrostedGlassSettingsRuntime.blurStrength();
                 state.zonedFrost = GboardFrostedGlassSettingsRuntime.zonedFrost();
                 state.frostStyle = GboardFrostedGlassSettingsRuntime.frostStyle();
-                state.frostedKeys = GboardFrostedGlassSettingsRuntime.frostedKeys();
                 state.radiusPx = GboardFrostedGlassSettingsRuntime.blurRadiusPx();
                 state.customOpacity = GboardFrostedGlassSettingsRuntime.customOpacityPercent();
                 state.customKeyOpacity = GboardFrostedGlassSettingsRuntime.customKeyOpacity();
@@ -603,7 +601,6 @@ public final class GboardFrostedGlassRuntime {
                     applyWindowBlur(window, root, shape, radiusPx, customOpacity, state);
                     reconcileWindowStrip(window, root, customOpacity, state);
                     state.ready = true;
-                    maybeWriteDump(context, root, state);
                     return;
                 }
                 window.setBackgroundBlurRadius(0);
@@ -615,7 +612,6 @@ public final class GboardFrostedGlassRuntime {
             // Window outline cannot express asymmetric corners or exclude the nav area.
             if (applyMiuiLocalBlur(window, decor, root, radiusPx, customOpacity, state)) {
                 state.ready = true;
-                maybeWriteDump(context, root, state);
                 return;
             }
             // BOS 1.5.27: resolving the shape allocates and reads the
@@ -637,13 +633,11 @@ public final class GboardFrostedGlassRuntime {
                 ensureGlassChrome(root, state);
                 state.applied = true;
                 state.ready = true;
-                maybeWriteDump(context, root, state);
                 return;
             }
             applyWindowBlur(window, root, shape, radiusPx, customOpacity, state);
             reconcileWindowStrip(window, root, customOpacity, state);
             state.ready = true;
-            maybeWriteDump(context, root, state);
         } catch (Throwable ignored) {
             disable(window);
         }
@@ -2243,17 +2237,10 @@ public final class GboardFrostedGlassRuntime {
         if (decor == null) return;
         ensureTargets(decor, root, state);
         state.rootOnlyPanel = customOpacity >= 0 && rootSurfaceHasFill(state);
-        // BOS 1.5.46: frosted keycaps. No per-key backdrop blur
-        // exists for an IME on ColorOS (panel is opacity-only), so
-        // the cap fill goes matte translucent and the frost panel
-        // behind it shows through in the same tone: light white
-        // cap at 148, dark slate cap at 138. Letters are separate
-        // views and stay full strength; state-list press fills and
-        // the ripple foreground are untouched; popup windows are
-        // not in this decor, so popups stay solid and readable.
-        state.keyAlphaEffective = state.frostedKeys
-                ? (isNightMode() ? 138 : 148) : state.customKeyOpacity;
-        if (state.keyAlphaEffective < 0) restoreKeyOpacity(state);
+        // BOS 1.5.48 production (Bos 2026-12-18 22:17): frosted
+        // keycaps removed, he saw no difference; keys use the
+        // previous key opacity behaviour again.
+        if (state.customKeyOpacity < 0) restoreKeyOpacity(state);
         for (int i = 0; i < state.targets.size(); i++) {
             Target target = state.targets.get(i);
             View view = target.view.get();
@@ -2266,7 +2253,7 @@ public final class GboardFrostedGlassRuntime {
                 }
                 continue;
             }
-            if ((target.kinds & TARGET_KEY) != 0 && state.keyAlphaEffective >= 0) {
+            if ((target.kinds & TARGET_KEY) != 0 && state.customKeyOpacity >= 0) {
                 if ((target.kinds & TARGET_IDLE_FILL) != 0) {
                     applyIdleFillOpacity(view, view.getBackground(), state);
                 } else {
@@ -2274,7 +2261,7 @@ public final class GboardFrostedGlassRuntime {
                 }
             }
             // The action-key fill can be an image separate from its foreground icon.
-            if ((target.kinds & TARGET_ACTION_KEY) != 0 && state.keyAlphaEffective >= 0) {
+            if ((target.kinds & TARGET_ACTION_KEY) != 0 && state.customKeyOpacity >= 0) {
                 applyKeyOpacity(view, view.getBackground(), state);
                 if (view instanceof android.widget.ImageView image)
                     applyKeyOpacity(view, image.getDrawable(), state);
@@ -2873,7 +2860,6 @@ public final class GboardFrostedGlassRuntime {
         hash = hash * 31 + state.blurStrength;
         hash = hash * 31 + (state.zonedFrost ? 1 : 0);
         hash = hash * 31 + state.frostStyle;
-        hash = hash * 31 + (state.frostedKeys ? 1 : 0);
         hash = hash * 31 + (state.rootOnlyPanel ? 1 : 0);
         return treeSignature(root, root == null ? 0 : root.getWidth(), hash, 0);
     }
@@ -2900,189 +2886,6 @@ public final class GboardFrostedGlassRuntime {
             }
         }
         return hash;
-    }
-
-    /**
-     * BOS 1.5.27 diagnostic dump (Bos request, like 1.5.19/1.5.22): once
-     * per keyboard opening, in custom-transparency mode only, write the
-     * view structure and styling to Downloads as
-     * pixelboard-dump-&lt;date-time&gt;.txt. No input content, no view
-     * text. The snapshot is taken shortly after the glass applies so
-     * opening stays jank-free, and the file write runs off-thread.
-     */
-    private static void maybeWriteDump(Context context, View root, State state) {
-        if (state.dumpWritten || state.customOpacity < 0 || root == null
-                || context == null) {
-            return;
-        }
-        state.dumpWritten = true;
-        try {
-            root.postDelayed(() -> {
-                try {
-                    String text = buildDump(root, state);
-                    new Thread(() -> writeDumpFile(context, text),
-                            "pixelboard-dump").start();
-                } catch (Throwable ignored) {
-                    // Diagnostics must never break the keyboard.
-                }
-            }, 350L);
-        } catch (Throwable ignored) {
-            // Diagnostics must never break the keyboard.
-        }
-    }
-
-    private static String buildDump(View root, State state) {
-        StringBuilder out = new StringBuilder(64 * 1024);
-        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat(
-                "yyyy-MM-dd HH:mm:ss", java.util.Locale.US);
-        out.append("PixelBoard frosted glass dump ")
-                .append(format.format(new java.util.Date())).append('\n');
-        out.append("blurStrength=").append(state.blurStrength)
-                .append(" zonedFrost=").append(state.zonedFrost)
-                .append(" radiusPx=").append(state.radiusPx)
-                .append(" customOpacityAlpha=").append(state.customOpacity)
-                .append(" customKeyOpacityAlpha=").append(state.customKeyOpacity)
-                .append(" rootOnlyPanel=").append(state.rootOnlyPanel)
-                .append(" navigationEnabled=").append(state.navigationEnabled)
-                .append(" navigationJoined=").append(state.navigationJoined)
-                .append('\n');
-        out.append("windowBlurApplied=").append(state.windowBlurApplied)
-                .append(" localBlurDrawable=").append(state.localBlurDrawable != null)
-                .append(" localRenderNode=").append(state.localRenderNode != null)
-                .append(" glassChrome=").append(state.chromeDrawable != null)
-                .append(" crossWindowBlur=")
-                .append(canUseBackgroundBlur(root.getContext()))
-                .append('\n');
-        boolean dumpDark = (root.getContext().getResources()
-                .getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        int chromeTop = (dumpDark ? 64 : 84)
-                + Math.round(state.blurStrength * 0.55f);
-        if (state.zonedFrost && dumpDark) chromeTop = Math.max(chromeTop, 190);
-        out.append("raisedFrost=").append(state.zonedFrost)
-                .append(" frostStyle=")
-                .append(state.frostStyle == 1 ? "toolbar" : "asd")
-                .append(state.frostStyle == 1
-                        ? " frostZones=solidFrom0.42,frostQ0.32-0.42,dissipateToolbar0-0.20"
-                        : " frostZones=solidFrom0.611,frostToASD0.42-0.611,dissipateQ0.20-0.42 frostMidAS=0.96")
-                .append(" dark=").append(dumpDark)
-                .append(" rootThemeAlpha=")
-                .append(panelAlpha(Math.max(0, state.customOpacity)))
-                .append(" chromeTopAlpha=").append(chromeTop)
-                .append(" themeColor=").append(state.chromeThemeColor < 0 ? "stock"
-                        : Integer.toHexString(state.chromeThemeColor))
-                .append(" frostedKeys=").append(state.frostedKeys)
-                .append(" keyAlphaEffective=").append(state.keyAlphaEffective)
-                .append(" outline=always")
-                .append('\n');
-        out.append("pass=").append(state.pass)
-                .append(" heavyPasses=").append(state.heavyPasses)
-                .append(" skippedStableFrames=").append(state.skippedStableFrames)
-                .append(" chromeDraws=")
-                .append(state.chromeDrawable == null ? -1
-                        : state.chromeDrawable.drawCount)
-                .append(" localBlurAttempts=").append(state.localBlurAttempts)
-                .append(" localBlurUnavailable=").append(state.localBlurUnavailable)
-                .append('\n');
-        int[] counter = new int[1];
-        dumpView(root, root, 0, out, counter);
-        out.append("views=").append(counter[0]).append('\n');
-        return out.toString();
-    }
-
-    private static void dumpView(View view, View root, int depth,
-            StringBuilder out, int[] counter) {
-        if (view == null || depth > 24 || counter[0] >= 800) return;
-        counter[0]++;
-        for (int i = 0; i < depth; i++) out.append("  ");
-        out.append(view.getClass().getName());
-        if (view.getId() != View.NO_ID) {
-            try {
-                out.append(" id=").append(
-                        view.getResources().getResourceEntryName(view.getId()));
-            } catch (Throwable ignored) {
-                out.append(" id=").append(view.getId());
-            }
-        }
-        Object tag = view.getTag();
-        if (tag instanceof String text) out.append(" tag=").append(text);
-        int[] location = new int[2];
-        int[] rootLocation = new int[2];
-        view.getLocationInWindow(location);
-        root.getLocationInWindow(rootLocation);
-        out.append(" x=").append(location[0] - rootLocation[0])
-                .append(" y=").append(location[1] - rootLocation[1])
-                .append(" w=").append(view.getWidth())
-                .append(" h=").append(view.getHeight())
-                .append(" vis=").append(view.getVisibility())
-                .append(" alpha=").append(view.getAlpha())
-                .append(" elev=").append(view.getElevation())
-                .append(" tz=").append(view.getTranslationZ())
-                .append(" tx=").append(view.getTranslationX())
-                .append(" ty=").append(view.getTranslationY());
-        out.append(" bg=").append(describeDrawable(view.getBackground()));
-        out.append(" fg=").append(describeDrawable(view.getForeground()));
-        out.append('\n');
-        if (view instanceof ViewGroup group) {
-            for (int i = 0; i < group.getChildCount(); i++) {
-                dumpView(group.getChildAt(i), root, depth + 1, out, counter);
-            }
-        }
-    }
-
-    private static String describeDrawable(Drawable drawable) {
-        if (drawable == null) return "null";
-        StringBuilder text = new StringBuilder(drawable.getClass().getSimpleName());
-        text.append("(alpha=").append(drawable.getAlpha());
-        if (drawable instanceof ColorDrawable color) {
-            text.append(" color=#").append(Integer.toHexString(color.getColor()));
-        } else if (drawable instanceof GradientDrawable gradient) {
-            try {
-                if (gradient.getColor() != null) {
-                    text.append(" color=#").append(Integer.toHexString(
-                            gradient.getColor().getDefaultColor()));
-                }
-                if (gradient.getColors() != null) text.append(" gradient");
-                text.append(" corner=").append(gradient.getCornerRadius());
-            } catch (Throwable ignored) {
-                // Keep the class/alpha description.
-            }
-        } else if (drawable instanceof LayerDrawable layers) {
-            text.append(" layers=").append(layers.getNumberOfLayers());
-            for (int i = 0; i < layers.getNumberOfLayers() && i < 4; i++) {
-                text.append(" [").append(describeDrawable(layers.getDrawable(i)))
-                        .append(']');
-            }
-        }
-        return text.append(')').toString();
-    }
-
-    private static void writeDumpFile(Context context, String text) {
-        try {
-            String name = "pixelboard-dump-" + new java.text.SimpleDateFormat(
-                    "yyyyMMdd-HHmmss", java.util.Locale.US)
-                    .format(new java.util.Date()) + ".txt";
-            android.content.ContentValues values = new android.content.ContentValues();
-            values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
-            values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
-                        android.os.Environment.DIRECTORY_DOWNLOADS);
-            }
-            android.net.Uri uri = context.getContentResolver().insert(
-                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (uri == null) return;
-            try (java.io.OutputStream stream =
-                    context.getContentResolver().openOutputStream(uri)) {
-                if (stream != null) {
-                    stream.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                }
-            }
-            Log.i(TAG, "diagnostic dump written: " + name);
-        } catch (Throwable failure) {
-            Log.w(TAG, "diagnostic dump failed", failure);
-        }
     }
 
     /**
@@ -3484,13 +3287,6 @@ public final class GboardFrostedGlassRuntime {
     }
 
 
-    private static boolean isNightMode() {
-        return (android.content.res.Resources.getSystem()
-                .getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-    }
-
     private static void applyKeyOpacity(View view, Drawable source, State state) {
         Drawable target = opacityTarget(source);
         if (target == null) return;
@@ -3507,8 +3303,7 @@ public final class GboardFrostedGlassRuntime {
             state.originalKeyAlphas.remove(target);
             return;
         }
-        int alpha = state.keyAlphaEffective >= 0
-                ? state.keyAlphaEffective : state.customKeyOpacity;
+        int alpha = state.customKeyOpacity;
         if (saved.requested != alpha || saved.observed != current) {
             if (current != alpha) setSurfaceAlpha(target, alpha);
             saved.requested = alpha;
@@ -4012,8 +3807,6 @@ public final class GboardFrostedGlassRuntime {
         int customOpacity;
         boolean rootOnlyPanel;
         int customKeyOpacity = -1;
-        boolean frostedKeys;
-        int keyAlphaEffective = -1;
         int blurStrength;
         boolean zonedFrost;
         int frostStyle;
@@ -4082,8 +3875,7 @@ public final class GboardFrostedGlassRuntime {
         // >= 0: the Window navigation color carries this alpha instead of an overlay strip.
         int seamlessWindowAlpha = -1;
         boolean blurDrawFailureCounted;
-        // BOS 1.5.27: heavy-pass signature, chrome geometry cache, dump once
-        // per keyboard opening (reset when the hide animation starts).
+        // BOS 1.5.27: heavy-pass signature and chrome geometry cache.
         long heavySignature;
         boolean heavyDone;
         GboardFrostedGlassShape cachedShape;
@@ -4092,7 +3884,6 @@ public final class GboardFrostedGlassRuntime {
         int cachedShapeH = -1;
         int chromeRootW = -1;
         int chromeRootH = -1;
-        boolean dumpWritten;
         // BOS 1.5.28: negative cache for the local-blur backends. On
         // ColorOS both reflection paths fail; retrying them on every
         // pre-draw (reflection + exception + Log.w stack trace) kept
