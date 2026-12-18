@@ -48,6 +48,14 @@ public final class GboardFrostedGlassSettingsRuntime {
         }
     }
 
+    public static boolean zonedFrost() {
+        try {
+            return GboardFrostedGlassSettings.readZonedFrost(prefs());
+        } catch (Throwable ignored) {
+            return GboardFrostedGlassSettings.DEFAULT_ZONED_FROST;
+        }
+    }
+
     public static int customOpacityPercent() {
         try {
             SharedPreferences p = prefs();
