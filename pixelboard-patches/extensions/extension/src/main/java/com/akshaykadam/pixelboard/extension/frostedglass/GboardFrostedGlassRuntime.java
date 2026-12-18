@@ -2915,7 +2915,7 @@ public final class GboardFrostedGlassRuntime {
                 }
                 if (radius != radiusPx) {
                     configureBlurDrawable(blur, radiusPx,
-                            GboardFrostedGlassShape.rectangle(nextBounds));
+                            GboardFrostedGlassShape.rectangle(nextBounds), true);
                     radius = radiusPx;
                 }
                 return true;
