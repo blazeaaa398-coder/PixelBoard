@@ -46,6 +46,8 @@ public final class GboardFrostedGlassSettingsFeature
     private final String keyTransparencySummary;
     private final String keyOpacityTitle;
     private final String keyOpacitySummary;
+    private final String voiceStripTitle;
+    private final String voiceStripSummary;
     private final String seamlessTitle;
     private final String seamlessSummary;
     private final String previewTitle;
@@ -80,6 +82,8 @@ public final class GboardFrostedGlassSettingsFeature
         keyTransparencySummary = text(context, R.string.gboard_patches_frosted_glass_key_transparency_summary);
         keyOpacityTitle = text(context, R.string.gboard_patches_frosted_glass_key_opacity_title);
         keyOpacitySummary = text(context, R.string.gboard_patches_frosted_glass_key_opacity_summary);
+        voiceStripTitle = text(context, R.string.gboard_patches_frosted_glass_voice_strip_title);
+        voiceStripSummary = text(context, R.string.gboard_patches_frosted_glass_voice_strip_summary);
         seamlessTitle = text(context, R.string.gboard_patches_frosted_glass_seamless_nav_bar_title);
         seamlessSummary = text(context, R.string.gboard_patches_frosted_glass_seamless_nav_bar_summary);
         previewTitle = text(context,
@@ -208,6 +212,17 @@ public final class GboardFrostedGlassSettingsFeature
                                 }
                                 GboardPatchesSettingsContract.refresh(host);
                             })));
+            // BOS 1.5.50: frameless voice strip toggle; off = stock strip.
+            rows.add(new GboardPatchesSettingsContract.ToggleRow(
+                    voiceStripTitle, voiceStripSummary, enabled,
+                    GboardFrostedGlassSettings.readVoiceStripFrameless(preferences),
+                    value -> {
+                        if (!GboardFrostedGlassSettings
+                                .writeVoiceStripFrameless(context, value)) {
+                            Log.w(TAG, "Failed to persist voice strip state");
+                        }
+                        GboardPatchesSettingsContract.refresh(host);
+                    }));
             addTransparencyRows(rows, host, context, enabled, false, transparencyMode,
                     opacity, previewRef);
             addTransparencyRows(rows, host, context, enabled, true,
