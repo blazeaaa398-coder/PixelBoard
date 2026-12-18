@@ -1594,6 +1594,7 @@ public final class GboardFrostedGlassRuntime {
                 || !state.stripAlphas.isEmpty()) {
             restoreStripSuppressions(state);
         }
+        centerAccessPointIcons(root, state);
         // After the loop: the body surface is discovered after the holder in DFS order.
         applyMarginTint(root, state);
     }
@@ -1855,6 +1856,154 @@ public final class GboardFrostedGlassRuntime {
         }
         state.stripElevations.clear();
         restoreAlphas(state.stripAlphas);
+    }
+
+    /**
+     * BOS 1.5.16: centres the icon sitting on a scalloped (star) access
+     * point background. Bos screenshot 2026-12-18: the Proton Pass
+     * autofill icon in the candidate strip sat off-centre on its star,
+     * unlike the toolbar grid/mic icons. For each visible
+     * .access-point-item-background view, find the overlapping icon
+     * ImageView (child, sibling, or nested one level) and translate it
+     * so its layout centre matches the star centre. Already-centred
+     * icons are untouched (1.5 px threshold), large offsets are left
+     * alone as intentional layout, and original translations are
+     * restored when the glass session ends.
+     */
+    private static void centerAccessPointIcons(View root, State state) {
+        if (root == null || root.getWidth() <= 0) return;
+        java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
+        if (root instanceof android.view.ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) stack.push(group.getChildAt(i));
+        }
+        while (!stack.isEmpty()) {
+            View view = stack.pop();
+            if (view instanceof android.view.ViewGroup group) {
+                for (int i = 0; i < group.getChildCount(); i++) stack.push(group.getChildAt(i));
+            }
+            if (view.getVisibility() != View.VISIBLE) continue;
+            Object rawTag = view.getTag();
+            if (!(rawTag instanceof String tag)
+                    || !hasSelectorToken(tag, ".access-point-item-background")) {
+                continue;
+            }
+            int w = view.getWidth(), h = view.getHeight();
+            if (w < 24 || h < 24 || w > root.getWidth() * 0.25f) continue;
+            float aspect = w / (float) h;
+            if (aspect < 0.6f || aspect > 1.6f) continue;
+            centerIconOnStar(root, view, state);
+        }
+    }
+
+    private static void centerIconOnStar(View root, View star, State state) {
+        float[] starCenter = centerInRoot(star, root);
+        if (starCenter == null) return;
+        android.widget.ImageView best = null;
+        float bestDistance = Float.MAX_VALUE;
+        float[] bestCenter = null;
+        java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
+        if (star instanceof android.view.ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) stack.push(group.getChildAt(i));
+        }
+        if (star.getParent() instanceof android.view.ViewGroup parent) {
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                View sibling = parent.getChildAt(i);
+                if (sibling != star) stack.push(sibling);
+            }
+        }
+        int visited = 0;
+        while (!stack.isEmpty() && visited++ < 64) {
+            View view = stack.pop();
+            if (view.getVisibility() != View.VISIBLE) continue;
+            if (view instanceof android.widget.ImageView icon
+                    && icon.getDrawable() != null
+                    && icon.getWidth() > 0 && icon.getWidth() <= star.getWidth() * 1.2f
+                    && icon.getHeight() > 0 && icon.getHeight() <= star.getHeight() * 1.2f) {
+                float[] center = centerInRoot(icon, root);
+                if (center != null) {
+                    float dx = center[0] - starCenter[0];
+                    float dy = center[1] - starCenter[1];
+                    float distance = dx * dx + dy * dy;
+                    if (distance < bestDistance
+                            && Math.abs(dx) < star.getWidth() * 0.6f
+                            && Math.abs(dy) < star.getHeight() * 0.6f) {
+                        best = icon;
+                        bestDistance = distance;
+                        bestCenter = center;
+                    }
+                }
+            }
+            if (view instanceof android.view.ViewGroup group && view != star) {
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    stack.push(group.getChildAt(i));
+                }
+            }
+        }
+        if (best == null || bestCenter == null) return;
+        float desiredX = starCenter[0] - bestCenter[0];
+        float desiredY = starCenter[1] - bestCenter[1];
+        if (Math.abs(desiredX) > star.getWidth() * 0.35f
+                || Math.abs(desiredY) > star.getHeight() * 0.35f) {
+            return;
+        }
+        if (Math.abs(desiredX - best.getTranslationX()) <= 1.5f
+                && Math.abs(desiredY - best.getTranslationY()) <= 1.5f) {
+            return;
+        }
+        boolean recorded = false;
+        for (IconCenterRecord record : state.iconCenters) {
+            if (record.view.get() == best) { recorded = true; break; }
+        }
+        if (!recorded) {
+            state.iconCenters.add(new IconCenterRecord(
+                    best, best.getTranslationX(), best.getTranslationY()));
+        }
+        best.setTranslationX(desiredX);
+        best.setTranslationY(desiredY);
+        best.invalidate();
+    }
+
+    /** Layout centre of {@code view} in root coordinates, ignoring translation. */
+    private static float[] centerInRoot(View view, View root) {
+        float x = view.getWidth() / 2f;
+        float y = view.getHeight() / 2f;
+        View current = view;
+        while (current != root) {
+            x += current.getLeft();
+            y += current.getTop();
+            if (!(current.getParent() instanceof View parent)) return null;
+            x -= parent.getScrollX();
+            y -= parent.getScrollY();
+            current = parent;
+        }
+        return new float[]{x, y};
+    }
+
+    private static void restoreIconCenters(State state) {
+        for (IconCenterRecord record : state.iconCenters) {
+            View view = record.view.get();
+            if (view == null) continue;
+            try {
+                view.setTranslationX(record.translationX);
+                view.setTranslationY(record.translationY);
+                view.invalidate();
+            } catch (Throwable ignored) {
+                // A detached view must not block restoring the rest.
+            }
+        }
+        state.iconCenters.clear();
+    }
+
+    private static final class IconCenterRecord {
+        final WeakReference<View> view;
+        final float translationX;
+        final float translationY;
+
+        IconCenterRecord(View view, float translationX, float translationY) {
+            this.view = new WeakReference<>(view);
+            this.translationX = translationX;
+            this.translationY = translationY;
+        }
     }
 
     private static final class StripSuppression {
@@ -2430,6 +2579,7 @@ public final class GboardFrostedGlassRuntime {
         state.navigationJoined = false;
         restoreAlphas(state.originalSurfaceAlphas);
         restoreStripSuppressions(state);
+        restoreIconCenters(state);
         if (state.localBlurView != null && state.localBlurDrawable != null) {
             cleanupStep(() -> {
                 if (state.localBlurView.getBackground() == state.localCombinedBackground)
@@ -2830,6 +2980,7 @@ public final class GboardFrostedGlassRuntime {
         final Map<Drawable, SurfaceAlpha> stripAlphas = new IdentityHashMap<>();
         final List<StripSuppression> stripSuppressions = new ArrayList<>();
         final List<ElevationRecord> stripElevations = new ArrayList<>();
+        final List<IconCenterRecord> iconCenters = new ArrayList<>();
         WeakReference<View> holder;
         MarginTint margin;
         final Rect holderRect = new Rect();
