@@ -1374,19 +1374,9 @@ public final class GboardFrostedGlassRuntime {
         // experiments (1.5.25-1.5.29) are removed.
         private boolean zonedFrost;
         private LinearGradient flatGradient;
-        // BOS 1.5.31 picture frost (Bos idea 2026-12-18): instead of a
-        // live effect, the frost is a static picture pre-rendered once
-        // and laid over the previous transparent panel. It never blurs
-        // or wipes the whole keyboard: the top stays near-transparent
-        // like the approved look, frost grain deepens by zones through
-        // the A/Z rows, and only the bottom merges into the bar colour.
-        // Cached per size/theme/strength; a draw is one bitmap blit.
-        private Bitmap pictureBitmap;
-        private long pictureKey;
-        // BOS 1.5.32: Custom transparency alpha (0-255, -1 = theme).
-        // With the theme layer off (see applySurfaceOpacity) the
-        // picture itself carries the panel density, so its top alpha
-        // is exactly this slider value.
+        // BOS 1.5.34: Custom transparency alpha (0-255, -1 = theme),
+        // kept in sync for diagnostics; the approved panel stack
+        // (theme layer + this chrome) carries the density again.
         private int panelAlpha = -1;
         private float flatGradientTop;
         private float flatGradientBottom;
@@ -1487,11 +1477,14 @@ public final class GboardFrostedGlassRuntime {
                     drawPath.reset();
                     drawPath.addRoundRect(fillRect, radii, Path.Direction.CW);
                     float inset = 0.4f * density;
-                    RectF rim = new RectF(rect);
+                    // BOS 1.5.34: the panel outline (obvodka) follows
+                    // the flat fill rect, i.e. the full panel edge,
+                    // never the inset shape rectangle.
+                    RectF rim = new RectF(flatPanel ? fillRect : rect);
                     rim.inset(inset, inset);
                     rimPath.reset();
                     rimPath.addRoundRect(rim, radii, Path.Direction.CW);
-                    RectF bevel = new RectF(rect);
+                    RectF bevel = new RectF(flatPanel ? fillRect : rect);
                     bevel.inset(1.6f * density, 1.6f * density);
                     bevelPath.reset();
                     bevelPath.addRoundRect(bevel, radii, Path.Direction.CW);
@@ -1515,26 +1508,24 @@ public final class GboardFrostedGlassRuntime {
                         // upper panel keeps the exact 1.5.11 flat density,
                         // the lower panel deepens smoothly to a full,
                         // saturated bottom that merges with the bottom bar.
-                        // No sheen, rim or bevel, so nothing outlines a
-                        // rectangle over the single panel layer.
-                        // BOS 1.5.31: toggle on = static picture frost
-                        // over the transparent panel instead of the
-                        // gradient; toggle off = previous gradient.
-                        if (zonedFrost) {
-                            Bitmap picture = pictureFrost(fillRect, dark, fillAlpha);
-                            if (picture != null) {
-                                paint.setShader(null);
-                                paint.setAlpha(scale(OPAQUE));
-                                paint.setFilterBitmap(true);
-                                canvas.drawBitmap(picture, null, fillRect, paint);
-                                paint.setFilterBitmap(false);
-                                paint.setAlpha(OPAQUE);
-                                return;
-                            }
-                        }
+                        // BOS 1.5.34 (Bos verdict on 1.5.33): the
+                        // picture-frost replacement made the whole
+                        // panel and its outline transparent - keys
+                        // floated over the app at any slider value.
+                        // Back to the approved stack exactly as it
+                        // was: theme layer under this chrome fill,
+                        // top density from the sliders, panel edge
+                        // always present. The toggle only raises
+                        // the frost level from the bottom up to the
+                        // middle of the A row (flatGradient anchors);
+                        // the top stays exactly as approved and
+                        // still adjusts with Custom transparency,
+                        // but the chrome fill plus outline mean it
+                        // can never go fully transparent.
                         paint.setShader(flatGradient(rect, dark, fillAlpha));
                         canvas.drawRect(fillRect, paint);
                         paint.setShader(null);
+                        drawPanelOutline(canvas, density, dark);
                         return;
                     }
                     paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
@@ -1604,97 +1595,36 @@ public final class GboardFrostedGlassRuntime {
          * full so it merges with the bottom bar. Cached per geometry.
          */
         /**
-         * BOS 1.5.32 (Bos spec 2026-12-18 evening): pre-render the
-         * frost picture at half resolution (scaled up with filtering,
-         * so the grain reads soft, like frosted glass, not noise).
-         * Not a rectangle and not a stripe: above the top of the A
-         * row (42% of panel height; dump geometry header 156 + Q row
-         * to y=331 of 789) the panel stays transparent at exactly the
-         * Custom transparency density, no grain. From the top of the
-         * A key the frost density grows in one smoothstep (zero slope
-         * at both ends, so no boundary line where it starts) down to
-         * full measured bar colour at the spacebar lower edge (93%),
-         * held full to the bottom. Grain amplitude grows with the
-         * frost and fades out again at the bottom, so the bar merge
-         * stays clean. One static bitmap, cached per
-         * size/theme/slider values; a draw is one blit, no per-frame
-         * work. The theme layer under it is off while the toggle is
-         * on (applySurfaceOpacity), otherwise it flattens this
-         * gradient to near-uniform, which is what 1.5.31 showed.
+         * BOS 1.5.34: panel outline (obvodka), always drawn in flat
+         * mode on the full panel edge (rimPath/bevelPath follow the
+         * fill rect). Alpha is independent of the transparency
+         * slider, so the outline never disappears; light theme uses
+         * a soft grey edge (white would vanish on light apps), dark
+         * theme the usual rim light. One static stroke, no
+         * per-frame work beyond the cached paths.
          */
-        private Bitmap pictureFrost(RectF fillRect, boolean dark, int fillAlpha) {
-            int w = Math.max(2, Math.round(fillRect.width()) / 2);
-            int h = Math.max(2, Math.round(fillRect.height()) / 2);
-            // BOS 1.5.33: top alpha must stay transparent whatever
-            // the slider says. 1.5.32 used the slider alpha 1:1, so
-            // dumps 2026-12-18 19:35-19:39 show pictureTopAlpha
-            // 176->255: at Custom transparency 0 the whole top was
-            // opaque frost, at 100 fully transparent - Bos: "either
-            // fully transparent or frosted on top". Now the top is
-            // 30% of the slider alpha, capped at 76/255, and the
-            // frost grows from the A-row top to full bar density at
-            // the bottom regardless of the slider.
-            int topAlpha = Math.min(76, Math.round(
-                    (panelAlpha >= 0 ? panelAlpha : fillAlpha) * 0.30f));
-            long key = ((long) w << 42) ^ ((long) h << 21)
-                    ^ ((long) topAlpha << 9) ^ ((long) blurStrength << 1)
-                    ^ (dark ? 1L : 0L);
-            if (pictureBitmap != null && pictureKey == key
-                    && !pictureBitmap.isRecycled()) {
-                return pictureBitmap;
-            }
-            int topR = dark ? 34 : 246, topG = dark ? 48 : 249, topB = dark ? 64 : 252;
-            int botR = dark ? 23 : 237, botG = dark ? 26 : 237, botB = dark ? 31 : 247;
-            // Frost starts at the top of the A row, full at the
-            // spacebar lower edge; one smoothstep between, flat above.
-            final float frostStart = 0.42f;
-            final float frostFull = 0.93f;
-            int[] pixels = new int[w * h];
-            for (int y = 0; y < h; y++) {
-                float fy = y / (float) (h - 1);
-                float tt = (fy - frostStart) / (frostFull - frostStart);
-                if (tt < 0f) tt = 0f;
-                if (tt > 1f) tt = 1f;
-                float s = tt * tt * (3f - 2f * tt);
-                float baseAlpha = topAlpha + (OPAQUE - topAlpha) * s;
-                // BOS 1.5.33: no grain. The signed noise subtracted
-                // alpha mid-frost (amp up to ~39 at blurStrength 97
-                // in Bos's dump), leaving transparent spots in the
-                // middle. One clean monotonic gradient picture.
-                int alpha = Math.round(baseAlpha);
-                int r = Math.round(topR + (botR - topR) * s);
-                int g = Math.round(topG + (botG - topG) * s);
-                int b = Math.round(topB + (botB - topB) * s);
-                int pixel = Color.argb(alpha, r, g, b);
-                for (int x = 0; x < w; x++) pixels[y * w + x] = pixel;
-            }
-            Bitmap next = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888);
-            pictureBitmap = next;
-            pictureKey = key;
-            return next;
-        }
-
-        /** Deterministic frost grain in [-1,1]: coarse cloudy value
-         *  noise (cell 7px at half res) plus fine speckle. */
-        private static float frostNoise(int x, int y) {
-            int cell = 7;
-            int gx = x / cell, gy = y / cell;
-            float fx = (x - gx * cell) / (float) cell;
-            float fy = (y - gy * cell) / (float) cell;
-            float sx = fx * fx * (3f - 2f * fx);
-            float sy = fy * fy * (3f - 2f * fy);
-            float v00 = hash01(gx, gy), v10 = hash01(gx + 1, gy);
-            float v01 = hash01(gx, gy + 1), v11 = hash01(gx + 1, gy + 1);
-            float coarse = (v00 + (v10 - v00) * sx) * (1f - sy)
-                    + (v01 + (v11 - v01) * sx) * sy;
-            float fine = hash01(x * 3 + 101, y * 3 + 57);
-            return (coarse - 0.5f) * 1.5f + (fine - 0.5f) * 0.5f;
-        }
-
-        private static float hash01(int x, int y) {
-            int n = x * 374761393 + y * 668265263;
-            n = (n ^ (n >> 13)) * 1274126177;
-            return ((n ^ (n >> 16)) & 0xffff) / 65535f;
+        private void drawPanelOutline(Canvas canvas, float density, boolean dark) {
+            Rect bounds = getBounds();
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(0.8f * density);
+            paint.setShader(new LinearGradient(0, bounds.top, 0, bounds.bottom,
+                    dark ? new int[]{Color.argb(scale(150), 255, 255, 255),
+                            Color.argb(scale(64), 255, 255, 255),
+                            Color.argb(scale(52), 255, 255, 255),
+                            Color.argb(scale(88), 255, 255, 255)}
+                         : new int[]{Color.argb(scale(115), 118, 128, 142),
+                            Color.argb(scale(80), 118, 128, 142),
+                            Color.argb(scale(65), 118, 128, 142),
+                            Color.argb(scale(45), 118, 128, 142)},
+                    new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawPath(rimPath, paint);
+            paint.setStrokeWidth(0.6f * density);
+            paint.setShader(new LinearGradient(0, bounds.top, 0, bounds.bottom,
+                    Color.argb(scale(dark ? 46 : 70), 255, 255, 255),
+                    Color.argb(scale(10), 255, 255, 255), Shader.TileMode.CLAMP));
+            canvas.drawPath(bevelPath, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.FILL);
         }
 
         private LinearGradient flatGradient(RectF rect, boolean dark, int fillAlpha) {
@@ -1712,21 +1642,25 @@ public final class GboardFrostedGlassRuntime {
             // system/Gboard coloured and can differ per app theme;
             // these are the measured stock values.
             int botR = dark ? 23 : 237, botG = dark ? 26 : 237, botB = dark ? 31 : 247;
-            // BOS 1.5.30 zoned frost anchors (fraction of panel height,
-            // fraction of the way from flat density to full bar colour):
-            // above the A row the previous flat look; A row barely
-            // visible; through the Z row softer, then less; spacebar
-            // row deepening to full bar colour by ~20% from its bottom
-            // edge (0.90), held full to the bottom. Smoothstep between
-            // anchors, sampled densely, so zones melt into each other
-            // with no straight lines. Toggle off = exact previous
-            // gradient (flat to F-row middle 0.52, smoothstep to full
-            // at spacebar lower edge 0.93).
+            // BOS 1.5.34 raised frost anchors (fraction of panel
+            // height, fraction of the way from the approved flat
+            // density to full bar colour): above the A-row top
+            // (0.42, dump geometry) exactly the approved flat look,
+            // untouched. Frost is raised up to the middle of the A
+            // letter (0.515, A row y331-482 of 789 in Bos's dump),
+            // already clearly frosted there, then deepens in one
+            // smooth transition through the Z and spacebar rows to
+            // solid measured bar colour at the spacebar lower edge
+            // (0.93), held full to the bottom so it is one piece
+            // with the bottom bar. Smoothstep between anchors,
+            // sampled densely: no stripe, no rectangle. Toggle off
+            // = exact approved gradient (flat to 0.52, smoothstep
+            // to full at 0.93).
             float[] anchorY = zonedFrost
-                    ? new float[]{0f, 0.40f, 0.52f, 0.59f, 0.73f, 0.79f, 0.90f, 1f}
+                    ? new float[]{0f, 0.42f, 0.515f, 0.65f, 0.79f, 0.93f, 1f}
                     : new float[]{0f, 0.52f, 0.93f, 1f};
             float[] anchorS = zonedFrost
-                    ? new float[]{0f, 0f, 0.08f, 0.18f, 0.38f, 0.62f, 1f, 1f}
+                    ? new float[]{0f, 0f, 0.35f, 0.62f, 0.85f, 1f, 1f}
                     : new float[]{0f, 0f, 1f, 1f};
             int samples = 48;
             int[] colors = new int[samples];
@@ -2628,13 +2562,13 @@ public final class GboardFrostedGlassRuntime {
                 .append(" crossWindowBlur=")
                 .append(canUseBackgroundBlur(root.getContext()))
                 .append('\n');
-        out.append("pictureFrost=").append(state.zonedFrost)
-                .append(" frostStartY=0.42 frostFullY=0.93")
+        out.append("raisedFrost=").append(state.zonedFrost)
+                .append(" frostStartY=0.42 frostMidAY=0.515 frostFullY=0.93")
                 .append(" rootThemeAlpha=")
-                .append(state.zonedFrost && state.rootOnlyPanel ? 0
-                        : panelAlpha(Math.max(0, state.customOpacity)))
-                .append(" pictureTopAlpha=").append(state.customOpacity >= 0
-                        ? Math.min(76, Math.round(state.customOpacity * 0.30f)) : -1)
+                .append(panelAlpha(Math.max(0, state.customOpacity)))
+                .append(" chromeTopAlpha=")
+                .append(84 + Math.round(state.blurStrength * 0.55f))
+                .append(" outline=always")
                 .append('\n');
         out.append("pass=").append(state.pass)
                 .append(" heavyPasses=").append(state.heavyPasses)
@@ -2925,15 +2859,12 @@ public final class GboardFrostedGlassRuntime {
         if (customOpacity < 0) {
             alpha = saved.original;
         } else if (state.rootOnlyPanel) {
-            // BOS 1.5.32: with Picture frost on, the static picture is
-            // the panel and the theme layer under it goes fully
-            // transparent. In 1.5.31 the theme stayed at
-            // panelAlpha(150)=212 under the picture, flattening its
-            // gradient to an effective 221->255 (dump 2026-12-18
-            // 19:23), so the frost never showed. Toggle off restores
-            // the exact previous panelAlpha stack.
-            alpha = isRootSurfaceTag(tag)
-                    ? (state.zonedFrost ? 0 : panelAlpha(customOpacity)) : 0;
+            // BOS 1.5.34: theme layer stays at panelAlpha under the
+            // chrome, toggle on or off - the approved stack. The
+            // 1.5.32/1.5.33 picture replacement zeroed it and the
+            // whole panel plus outline went transparent (Bos video
+            // 2026-12-18 19:56, dumps rootThemeAlpha=0).
+            alpha = isRootSurfaceTag(tag) ? panelAlpha(customOpacity) : 0;
         } else {
             alpha = customOpacity;
         }
