@@ -188,9 +188,10 @@ public final class GboardFrostedGlassPreviewView extends View {
                 }
                 s = anchorS[a];
             }
-            // BOS 1.5.32: picture top alpha is the Custom
-            // transparency slider value itself.
-            float baseAlpha = zonedFrost ? customAlpha : fillAlpha;
+            // BOS 1.5.33: picture top stays transparent - 30% of
+            // the slider alpha, capped at 76 (runtime does same).
+            float baseAlpha = zonedFrost
+                    ? Math.min(76f, customAlpha * 0.30f) : fillAlpha;
             colors[i] = Color.argb(
                     Math.round(baseAlpha + (255 - baseAlpha) * s),
                     Math.round(topR + (botR - topR) * s),
@@ -202,26 +203,7 @@ public final class GboardFrostedGlassPreviewView extends View {
                 colors, stops, Shader.TileMode.CLAMP));
         canvas.drawRect(0, panelTop, width, height, paint);
         paint.setShader(null);
-        if (zonedFrost) {
-            // Frost grain speckle, deterministic, denser toward bottom.
-            for (int i = 0; i < 260; i++) {
-                int hx = (i * 374761393) ^ (i << 7);
-                int hy = (i * 668265263) ^ (i << 3);
-                float px = ((hx & 0xffff) / 65535f) * width;
-                float py = panelTop + ((hy & 0xffff) / 65535f) * (height - panelTop);
-                float depth = (py - panelTop) / Math.max(1f, height - panelTop);
-                // Grain only inside the frost (below the A-row top),
-                // fading out in the full bar strip.
-                float tt = Math.max(0f, Math.min(1f, (depth - 0.42f) / 0.51f));
-                float s = tt * tt * (3f - 2f * tt);
-                int a = Math.round(52f * (0.4f + blurStrength / 70f)
-                        * (float) Math.sin(Math.PI * Math.min(1f, s * 1.12f)));
-                paint.setColor(dark ? Color.argb(a, 200, 220, 240)
-                        : Color.argb(a, 255, 255, 255));
-                canvas.drawCircle(px, py, density * 1.1f, paint);
-            }
-        }
-
+        // BOS 1.5.33: no grain speckle (spots in the middle).
     }
 
     private void drawKeys(Canvas canvas, int width, int height,
