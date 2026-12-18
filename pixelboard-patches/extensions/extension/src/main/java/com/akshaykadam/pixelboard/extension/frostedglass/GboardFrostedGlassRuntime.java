@@ -1503,6 +1503,29 @@ public final class GboardFrostedGlassRuntime {
                     // Tinted frosted fill like Telegram's bar: deep blue-grey
                     // in dark, milky white in light; stronger with blur.
                     int fillAlpha = scale((dark ? 64 : 84) + Math.round(blurStrength * 0.55f));
+                    // BOS 1.5.37 (Bos 2026-12-18 20:41, dumps all
+                    // identical: customOpacityAlpha=87,
+                    // rootThemeAlpha=144, chromeTopAlpha=121,
+                    // windowBlurApplied=false): the panel alphas do
+                    // not change per app/screen - the look did,
+                    // because at that slider value the approved top
+                    // is only ~197 effective alpha, so a green chat
+                    // wallpaper tints it frosted, scrolling text
+                    // shows through as a static layer, and a white
+                    // contacts search makes it look fully
+                    // transparent. With Raised frost on, floor the
+                    // chrome top alpha (light 155, dark 135) so the
+                    // top effective alpha stays ~209 at Bos's
+                    // slider value in every app: same approved
+                    // frosted look everywhere, never transparent,
+                    // still adjustable upward by the sliders.
+                    // Reference screenshot 20:43: text still faintly
+                    // shows through the top, denser below - the
+                    // floor keeps that show-through, just bounded.
+                    // Toggle off keeps the exact approved top.
+                    if (flatPanel && zonedFrost) {
+                        fillAlpha = Math.max(fillAlpha, scale(dark ? 135 : 155));
+                    }
                     if (flatPanel) {
                         // BOS 1.5.12 density gradient (see flatPanel): the
                         // upper panel keeps the exact 1.5.11 flat density,
@@ -2595,7 +2618,9 @@ public final class GboardFrostedGlassRuntime {
                 .append(" rootThemeAlpha=")
                 .append(panelAlpha(Math.max(0, state.customOpacity)))
                 .append(" chromeTopAlpha=")
-                .append(84 + Math.round(state.blurStrength * 0.55f))
+                .append(state.zonedFrost
+                        ? Math.max(155, 84 + Math.round(state.blurStrength * 0.55f))
+                        : 84 + Math.round(state.blurStrength * 0.55f))
                 .append(" outline=always")
                 .append('\n');
         out.append("pass=").append(state.pass)
