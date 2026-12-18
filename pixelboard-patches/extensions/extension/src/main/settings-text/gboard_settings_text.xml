@@ -3014,6 +3014,16 @@
     <string name="gboard_patches_frosted_glass_frost_style_toolbar">
         <translation locale="en">Fade at top panel</translation>
     </string>
+    <string name="gboard_patches_frosted_glass_voice_strip_summary">
+        <translation locale="en">Remove the voice-input strip frame completely: its sound glow spreads from edge to edge and fades out at the sides across the buttons, with the same sound animation as stock. Turn this off to bring back the stock framed strip.</translation>
+        <translation locale="ru">Полностью убрать рамку полоски голосового ввода: свечение от звука расходится от грани до грани и рассеивается по бокам по кнопкам, анимация на звук как в стоке. Выключите, чтобы вернуть стоковую полоску с рамкой.</translation>
+        <translation locale="uk">Повністю прибрати рамку смужки голосового введення: світіння від звуку розходиться від краю до краю і розсіюється з боків по кнопках, анімація на звук як у стоку. Вимкніть, щоб повернути стокову смужку з рамкою.</translation>
+    </string>
+    <string name="gboard_patches_frosted_glass_voice_strip_title">
+        <translation locale="en">Frameless voice strip</translation>
+        <translation locale="ru">Голосовая полоска без рамки</translation>
+        <translation locale="uk">Голосова смужка без рамки</translation>
+    </string>
     <string name="gboard_patches_frosted_glass_zoned_frost_title">
         <translation locale="en">Raised frost</translation>
     </string>
