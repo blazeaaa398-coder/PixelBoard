@@ -83,6 +83,14 @@ public final class GboardFrostedGlassRuntime {
     private static final Map<Window, State> STATES = new WeakHashMap<>();
     private static final Map<Window, Boolean> CONFIGURED_EXCLUSIONS = new WeakHashMap<>();
     private static final AtomicBoolean HIDDEN_API_READY = new AtomicBoolean();
+    // BOS 1.5.42: process-wide local-blur negative cache, keyed to the
+    // cross-window-blur state it failed under (-1 unknown, 0 off, 1 on).
+    // Per-root/per-window caching retried the failing ColorOS reflection
+    // (exception + Log.w stack trace, chrome torn off and re-added) on
+    // every reinflate: theme switch, rotation, app change. Toggling
+    // cross-window blur in system settings changes the key and admits
+    // one fresh attempt; otherwise opacity chrome is the panel.
+    private static volatile int localBlurUnavailableCrossBlur = -1;
     private static volatile WeakReference<InputMethodService> activeService =
             new WeakReference<>(null);
     // A failed draw ends that keyboard session. Only a backend that keeps failing is abandoned
@@ -557,6 +565,35 @@ public final class GboardFrostedGlassRuntime {
             // alive until the semantic root arrives instead of disposing this session.
             View root = resolveKeyboardRoot(decor, state);
             if (root == null || !root.isAttachedToWindow()) return;
+            // BOS 1.5.42: stable-frame skip (Bos 2026-12-18 21:33:
+            // frame/layers suspected, panel constantly throttles and
+            // jumps). In opacity mode a frame with no layout/configure
+            // change, the same root at the same size, our chrome still
+            // installed and the theme alpha untouched needs no apply
+            // work at all: previously every IME animation frame re-ran
+            // the targets loop, chrome sync and (every 250ms) the
+            // whole-tree signature walk on the IME main thread while
+            // content scrolled behind the translucent panel. Layout,
+            // configure, show, a root/size/background/alpha change or
+            // a settings reload all take the full path below, exactly
+            // as before; blur mode is never skipped.
+            Drawable themeTarget = state.chromeOriginal == null ? null
+                    : opacityTarget(state.chromeOriginal);
+            if (state.applied && state.settingsLoaded && !state.structureDirty
+                    && state.localBlurUnavailable && state.localBlurDrawable == null
+                    && !state.windowBackgroundChanged
+                    && Boolean.FALSE.equals(state.seamlessGlass)
+                    && state.chromeDrawable != null && root == state.chromeView
+                    && root.getBackground() == state.chromeCombined
+                    && root.getWidth() == state.chromeRootW
+                    && root.getHeight() == state.chromeRootH
+                    && (state.customOpacity < 0 || themeTarget == null
+                        || themeTarget.getAlpha()
+                                == panelAlpha(state.customOpacity))) {
+                state.skippedStableFrames++;
+                state.ready = true;
+                return;
+            }
             if (state.windowBackgroundChanged && state.windowBlurRoot == root) {
                 GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, root.getBackground());
                 if (canUseBackgroundBlur(context) && isBoundedSurface(window)
@@ -820,6 +857,8 @@ public final class GboardFrostedGlassRuntime {
                     state.localBlurUnavailable = true;
                     state.localBlurUnavailableRoot = state.localBlurView;
                     state.localBlurFailedOnce = true;
+                    localBlurUnavailableCrossBlur =
+                            canUseBackgroundBlur(current.getContext()) ? 1 : 0;
                     restoreLocalBackground(state);
                     state.structureDirty = true;
                     decor.invalidate();
@@ -903,7 +942,11 @@ public final class GboardFrostedGlassRuntime {
         // opacity-only fallback in applyUnlocked paints the panel.
         if (state.localBlurFailedOnce
                 || (state.localBlurUnavailable
-                && state.localBlurUnavailableRoot == keyboardRoot)) {
+                && state.localBlurUnavailableRoot == keyboardRoot)
+                || (localBlurUnavailableCrossBlur >= 0
+                && localBlurUnavailableCrossBlur
+                        == (canUseBackgroundBlur(window.getContext()) ? 1 : 0))) {
+            state.localBlurUnavailable = true;
             return false;
         }
         try {
@@ -1087,6 +1130,8 @@ public final class GboardFrostedGlassRuntime {
             if (!state.applied) {
                 state.localBlurUnavailable = true;
                 state.localBlurUnavailableRoot = keyboardRoot;
+                localBlurUnavailableCrossBlur =
+                        canUseBackgroundBlur(window.getContext()) ? 1 : 0;
             }
             return state.applied;
         } catch (Throwable throwable) {
@@ -1097,6 +1142,8 @@ public final class GboardFrostedGlassRuntime {
             }
             state.localBlurUnavailable = true;
             state.localBlurUnavailableRoot = keyboardRoot;
+            localBlurUnavailableCrossBlur =
+                    canUseBackgroundBlur(window.getContext()) ? 1 : 0;
             return false;
         }
     }
@@ -1417,6 +1464,13 @@ public final class GboardFrostedGlassRuntime {
         private final Path bevelPath = new Path();
         private long drawPathKey;
         private boolean drawPathReady;
+        // BOS 1.5.42: outline shaders cached per bounds/theme/alpha
+        // (two fresh LinearGradients per draw before), and a draw
+        // counter for the diagnostic dump.
+        private LinearGradient outlineGradient;
+        private LinearGradient bevelGradient;
+        private long outlineGradientKey;
+        int drawCount;
 
         TelegramGlassChrome(int blurStrength, boolean zonedFrost) {
             this.blurStrength = Math.max(0, Math.min(100, blurStrength));
@@ -1464,6 +1518,7 @@ public final class GboardFrostedGlassRuntime {
         }
 
         @Override public void draw(Canvas canvas) {
+            drawCount++;
             GboardFrostedGlassShape current = shape;
             Rect bounds = getBounds();
             if (current == null || bounds.isEmpty()) return;
@@ -1520,7 +1575,9 @@ public final class GboardFrostedGlassRuntime {
                 Path path = drawPath;
                 int saved = canvas.save();
                 try {
-                    canvas.clipPath(path);
+                    // BOS 1.5.42: flat mode fills the path itself (see
+                    // below); only the non-flat chrome still clips.
+                    if (!flatPanel) canvas.clipPath(path);
                     boolean dark = (android.content.res.Resources.getSystem()
                             .getConfiguration().uiMode
                             & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
@@ -1564,8 +1621,26 @@ public final class GboardFrostedGlassRuntime {
                     // exactly as device-approved. Zones unchanged:
                     // matte dissipating to mid-Phi/A (235), solid
                     // bar colour to mid-spacebar, no strip.
+                    // BOS 1.5.42: dark floor 135 -> 190. Bos X
+                    // screenshot 2026-12-18 21:34 (dump dark=true,
+                    // rootThemeAlpha=144, chromeTopAlpha=135, same
+                    // as Telegram): the photo behind the panel was
+                    // sharp through the whole top/mid panel - at
+                    // effective top alpha ~203 the ~20% unblurred
+                    // background reads as fully transparent over
+                    // high-contrast content, while over Telegram's
+                    // near-black wallpaper the same alpha looks
+                    // solid. Floor 190 lifts effective top to ~227 at the
+                    // old sliders and ~241 at Bos's raised sliders
+                    // 21:35 (blur 75, customOpacity 138, root 201,
+                    // YouTube Music dark: white text still sharp
+                    // through the panel at effective ~230), background
+                    // ~11%/~6%, mid-A matte ~240 so the
+                    // material reads the same in every app; zones,
+                    // solid bar-colour bottom and the light 20:43
+                    // reference top (121, no light floor) unchanged.
                     if (flatPanel && zonedFrost && dark) {
-                        fillAlpha = Math.max(fillAlpha, scale(135));
+                        fillAlpha = Math.max(fillAlpha, scale(190));
                     }
                     if (flatPanel) {
                         // BOS 1.5.12 density gradient (see flatPanel): the
@@ -1587,7 +1662,13 @@ public final class GboardFrostedGlassRuntime {
                         // but the chrome fill plus outline mean it
                         // can never go fully transparent.
                         paint.setShader(flatGradient(rect, dark, fillAlpha));
-                        canvas.drawRect(fillRect, paint);
+                        // BOS 1.5.42: fill the cached rounded path
+                        // directly instead of clipPath + full rect.
+                        // A stencil clip over the whole panel on every
+                        // keyboard frame was the frame/layer cost Bos
+                        // suspected; the path fill paints the identical
+                        // geometry and gradient with no clip state.
+                        canvas.drawPath(path, paint);
                         paint.setShader(null);
                         drawPanelOutline(canvas, density, dark);
                         return;
@@ -1681,23 +1762,32 @@ public final class GboardFrostedGlassRuntime {
             canvas.clipRect(bounds.left, bounds.top, bounds.right,
                     bounds.bottom - 1.4f * density);
             try {
+            // BOS 1.5.42: identical outline, shaders cached per
+            // bounds/theme/alpha instead of allocated per draw.
+            long key = ((long) bounds.top << 32) ^ bounds.bottom
+                    ^ (dark ? 0xda7cL : 0L) ^ ((long) alpha << 8);
+            if (outlineGradient == null || outlineGradientKey != key) {
+                outlineGradient = new LinearGradient(0, bounds.top, 0, bounds.bottom,
+                        dark ? new int[]{Color.argb(scale(150), 255, 255, 255),
+                                Color.argb(scale(64), 255, 255, 255),
+                                Color.argb(scale(52), 255, 255, 255),
+                                Color.argb(scale(88), 255, 255, 255)}
+                             : new int[]{Color.argb(scale(115), 118, 128, 142),
+                                Color.argb(scale(80), 118, 128, 142),
+                                Color.argb(scale(65), 118, 128, 142),
+                                Color.argb(scale(45), 118, 128, 142)},
+                        new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+                bevelGradient = new LinearGradient(0, bounds.top, 0, bounds.bottom,
+                        Color.argb(scale(dark ? 46 : 70), 255, 255, 255),
+                        Color.argb(scale(10), 255, 255, 255), Shader.TileMode.CLAMP);
+                outlineGradientKey = key;
+            }
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(0.8f * density);
-            paint.setShader(new LinearGradient(0, bounds.top, 0, bounds.bottom,
-                    dark ? new int[]{Color.argb(scale(150), 255, 255, 255),
-                            Color.argb(scale(64), 255, 255, 255),
-                            Color.argb(scale(52), 255, 255, 255),
-                            Color.argb(scale(88), 255, 255, 255)}
-                         : new int[]{Color.argb(scale(115), 118, 128, 142),
-                            Color.argb(scale(80), 118, 128, 142),
-                            Color.argb(scale(65), 118, 128, 142),
-                            Color.argb(scale(45), 118, 128, 142)},
-                    new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+            paint.setShader(outlineGradient);
             canvas.drawPath(rimPath, paint);
             paint.setStrokeWidth(0.6f * density);
-            paint.setShader(new LinearGradient(0, bounds.top, 0, bounds.bottom,
-                    Color.argb(scale(dark ? 46 : 70), 255, 255, 255),
-                    Color.argb(scale(10), 255, 255, 255), Shader.TileMode.CLAMP));
+            paint.setShader(bevelGradient);
             canvas.drawPath(bevelPath, paint);
             paint.setShader(null);
             paint.setStyle(Paint.Style.FILL);
@@ -2035,12 +2125,16 @@ public final class GboardFrostedGlassRuntime {
         // BOS 1.5.28: treeSignature walks every view; computing it on
         // every pre-draw was itself per-frame work. A stable keyboard
         // re-checks at most 4x/s; structure changes check immediately.
-        long nowMs = SystemClock.uptimeMillis();
+        // BOS 1.5.42: no periodic 250ms tree-signature walk. Strip
+        // suppression and icon centring only need to run when the
+        // structure changed (layout/configure/show set structureDirty,
+        // discovery stamps structurePass); walking all 167 views 4x/s
+        // during IME animation frames was pure main-thread cost while
+        // scrolling. A background swap without layout is picked up at
+        // the next layout, as candidate/strip updates always layout.
         boolean heavyDue = !state.heavyDone
-                || state.structurePass == state.pass
-                || nowMs - state.lastHeavyCheckAt >= 250L;
+                || state.structurePass == state.pass;
         long signature = heavyDue ? treeSignature(root, state) : state.heavySignature;
-        if (heavyDue) state.lastHeavyCheckAt = nowMs;
         if (!state.heavyDone || signature != state.heavySignature
                 || state.structurePass == state.pass) {
             state.heavyPasses++;
@@ -2689,7 +2783,7 @@ public final class GboardFrostedGlassRuntime {
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
         int chromeTop = (dumpDark ? 64 : 84)
                 + Math.round(state.blurStrength * 0.55f);
-        if (state.zonedFrost && dumpDark) chromeTop = Math.max(chromeTop, 135);
+        if (state.zonedFrost && dumpDark) chromeTop = Math.max(chromeTop, 190);
         out.append("raisedFrost=").append(state.zonedFrost)
                 .append(" frostZones=solidTo0.902,dissipatePhiRow0.42-0.611 frostMidPhiAS=0.45")
                 .append(" dark=").append(dumpDark)
@@ -2700,6 +2794,10 @@ public final class GboardFrostedGlassRuntime {
                 .append('\n');
         out.append("pass=").append(state.pass)
                 .append(" heavyPasses=").append(state.heavyPasses)
+                .append(" skippedStableFrames=").append(state.skippedStableFrames)
+                .append(" chromeDraws=")
+                .append(state.chromeDrawable == null ? -1
+                        : state.chromeDrawable.drawCount)
                 .append(" localBlurAttempts=").append(state.localBlurAttempts)
                 .append(" localBlurUnavailable=").append(state.localBlurUnavailable)
                 .append('\n');
@@ -3809,6 +3907,7 @@ public final class GboardFrostedGlassRuntime {
         View localBlurUnavailableRoot;
         int localBlurAttempts;
         int heavyPasses;
+        long skippedStableFrames;
         long lastHeavyCheckAt;
         String navReason = "";
         boolean hiding;
