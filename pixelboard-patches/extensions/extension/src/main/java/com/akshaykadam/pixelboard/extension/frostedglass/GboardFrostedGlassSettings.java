@@ -22,6 +22,13 @@ public final class GboardFrostedGlassSettings {
     // becomes transparent through the digit row, transparent on the
     // top mic/settings panel itself.
     public static final String PREF_KEY_FROST_STYLE = "pref_frosted_glass_frost_style";
+    // BOS 1.5.50: frameless voice-input strip (Bos 2026-12-18 23:05,
+    // voice dumps + screenshots). On: the stock strip frame is removed
+    // and its sound glow dissipates edge to edge across the buttons.
+    // Off: the exact stock strip drawable is restored.
+    public static final String PREF_KEY_VOICE_STRIP_FRAMELESS =
+            "pref_frosted_glass_voice_strip_frameless";
+    public static final boolean DEFAULT_VOICE_STRIP_FRAMELESS = true;
     public static final String FROST_STYLE_ASD = "asd";
     public static final String FROST_STYLE_TOOLBAR = "toolbar";
     public static final String DEFAULT_FROST_STYLE = FROST_STYLE_ASD;
@@ -146,6 +153,17 @@ public final class GboardFrostedGlassSettings {
                 ? FROST_STYLE_TOOLBAR : FROST_STYLE_ASD;
     }
 
+    public static boolean readVoiceStripFrameless(SharedPreferences preferences) {
+        Object value = preferences == null ? null
+                : preferences.getAll().get(PREF_KEY_VOICE_STRIP_FRAMELESS);
+        if (value instanceof Boolean enabled) return enabled;
+        if (value instanceof String text) {
+            if ("true".equalsIgnoreCase(text)) return true;
+            if ("false".equalsIgnoreCase(text)) return false;
+        }
+        return DEFAULT_VOICE_STRIP_FRAMELESS;
+    }
+
     public static boolean readSeamlessNavBarEnabled(SharedPreferences preferences) {
         Object value = preferences == null ? null : preferences.getAll().get(PREF_KEY_SEAMLESS_NAV_BAR_ENABLED);
         if (value instanceof Boolean enabled) return enabled;
@@ -235,6 +253,11 @@ public final class GboardFrostedGlassSettings {
         if (preferences != null && !preferences.contains(PREF_KEY_FROST_STYLE)) {
             preferences.edit().putString(PREF_KEY_FROST_STYLE,
                     DEFAULT_FROST_STYLE).apply();
+        }
+        if (preferences != null
+                && !preferences.contains(PREF_KEY_VOICE_STRIP_FRAMELESS)) {
+            preferences.edit().putBoolean(PREF_KEY_VOICE_STRIP_FRAMELESS,
+                    DEFAULT_VOICE_STRIP_FRAMELESS).apply();
         }
     }
 
@@ -326,6 +349,14 @@ public final class GboardFrostedGlassSettings {
                         FROST_STYLE_TOOLBAR.equals(style)
                                 ? FROST_STYLE_TOOLBAR : FROST_STYLE_ASD)
                 .commit();
+    }
+
+    public static boolean writeVoiceStripFrameless(Context context, boolean enabled) {
+        if (context == null) {
+            return false;
+        }
+        return editor(context)
+                .putBoolean(PREF_KEY_VOICE_STRIP_FRAMELESS, enabled).commit();
     }
 
     public static boolean writeSeamlessNavBarEnabled(Context context, boolean enabled) {
