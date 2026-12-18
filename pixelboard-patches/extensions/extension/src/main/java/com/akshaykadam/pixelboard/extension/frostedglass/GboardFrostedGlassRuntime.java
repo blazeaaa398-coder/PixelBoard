@@ -1854,8 +1854,17 @@ public final class GboardFrostedGlassRuntime {
             // only the background behind the translucent top
             // changed the look; opacity-only, no real blur on
             // ColorOS). Toggle off = exact approved gradient.
+            // BOS 1.5.43 anchors (Bos 2026-12-18 21:38, YouTube
+            // Music dark): frost to the end of the ASD row,
+            // dissipating stronger above it into the transparent
+            // reference top; below ASD exact solid bar colour to
+            // the bottom bar (s=1 from 0.611), so the lower panel
+            // and bottom strip are one piece and no content shows
+            // through the Z/space rows. Matte ASD (0.82 top, 0.96
+            // mid), dissipation through Q (0.38 mid-Q, 0.04 toolbar
+            // bottom, 0 at top). Toggle off unchanged.
             float[] anchorY = zonedFrost
-                    ? new float[]{0f, 0.42f, 0.515f, 0.611f, 0.707f, 0.803f, 0.902f, 1f}
+                    ? new float[]{0f, 0.20f, 0.32f, 0.42f, 0.515f, 0.611f, 1f}
                     : new float[]{0f, 0.52f, 0.93f, 1f};
             // BOS 1.5.35: 1.5.34 s=0.35 at mid-A was invisible in
             // Bos's dumps/screenshots 2026-12-18 20:35-20:36
@@ -1871,7 +1880,7 @@ public final class GboardFrostedGlassRuntime {
             // top never goes fully transparent. One smoothstep
             // transition, static gradient, no stripe/rectangle.
             float[] anchorS = zonedFrost
-                    ? new float[]{0f, 0f, 0.45f, 0.75f, 0.92f, 0.98f, 1f, 1f}
+                    ? new float[]{0f, 0.04f, 0.38f, 0.82f, 0.96f, 1f, 1f}
                     : new float[]{0f, 0f, 1f, 1f};
             int samples = 48;
             int[] colors = new int[samples];
@@ -2785,7 +2794,7 @@ public final class GboardFrostedGlassRuntime {
                 + Math.round(state.blurStrength * 0.55f);
         if (state.zonedFrost && dumpDark) chromeTop = Math.max(chromeTop, 190);
         out.append("raisedFrost=").append(state.zonedFrost)
-                .append(" frostZones=solidTo0.902,dissipatePhiRow0.42-0.611 frostMidPhiAS=0.45")
+                .append(" frostZones=solidFrom0.611,frostToASD0.42-0.611,dissipateQ0.20-0.42 frostMidAS=0.96")
                 .append(" dark=").append(dumpDark)
                 .append(" rootThemeAlpha=")
                 .append(panelAlpha(Math.max(0, state.customOpacity)))
