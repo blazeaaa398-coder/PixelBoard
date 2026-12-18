@@ -160,10 +160,10 @@ public final class GboardFrostedGlassPreviewView extends View {
         // flat density to the F-row middle (52%), smoothstep to full
         // measured bar colour at the spacebar row (93%), held below.
         int fillAlpha = (dark ? 64 : 84) + Math.round(blurStrength * 0.55f);
-        // BOS 1.5.40: dark-only Raised-frost top floor, as runtime
+        // BOS 1.5.42: dark-only Raised-frost top floor 190, as runtime
         // (light floor removed - it frosted the light panel to the
         // end; reference top is the natural slider value).
-        if (zonedFrost && dark) fillAlpha = Math.max(fillAlpha, 135);
+        if (zonedFrost && dark) fillAlpha = Math.max(fillAlpha, 190);
         int topR = dark ? 34 : 246, topG = dark ? 48 : 249, topB = dark ? 64 : 252;
         int botR = dark ? 23 : 237, botG = dark ? 26 : 237, botB = dark ? 31 : 247;
         // BOS 1.5.34 raised frost: approved flat top down to the
