@@ -539,6 +539,7 @@ public final class GboardFrostedGlassRuntime {
             // Prefer the keyboard-local compositor surface even for bounded windows: a
             // Window outline cannot express asymmetric corners or exclude the nav area.
             if (applyMiuiLocalBlur(window, decor, root, radiusPx, customOpacity, state)) {
+                ensureGlassChrome(root, state);
                 state.ready = true;
                 return;
             }
@@ -845,10 +846,6 @@ public final class GboardFrostedGlassRuntime {
                     || keyboardRoot.getBackground() != state.localCombinedBackground
                     || movedToAnotherWindow(keyboardRoot, state.localBlurWindowToken))) {
                 restoreLocalBackground(state);
-            }
-            if (state.chromeView == keyboardRoot
-                    && keyboardRoot.getBackground() == state.chromeCombined) {
-                restoreGlassChrome(state);
             }
             Drawable original = state.localBlurView == keyboardRoot
                     && state.localBlurDrawable != null
@@ -1177,9 +1174,20 @@ public final class GboardFrostedGlassRuntime {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int alpha = OPAQUE;
         private int blurStrength;
+        // Foreground variant: edge light only, drawn ABOVE the keyboard
+        // surfaces. The background variant is the tinted fill under them.
+        // The rim must live in the foreground: as a root-background layer it
+        // sits under the opaque-ish body surface and is invisible (that is
+        // why 1.5.3-1.5.5 looked flat on device).
+        private final boolean edgeOnly;
 
         TelegramGlassChrome(int blurStrength) {
+            this(blurStrength, false);
+        }
+
+        TelegramGlassChrome(int blurStrength, boolean edgeOnly) {
             this.blurStrength = Math.max(0, Math.min(100, blurStrength));
+            this.edgeOnly = edgeOnly;
         }
 
         void setBlurStrength(int blurStrength) {
@@ -1220,6 +1228,7 @@ public final class GboardFrostedGlassRuntime {
                             & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                             == android.content.res.Configuration.UI_MODE_NIGHT_YES;
                     paint.setStyle(Paint.Style.FILL);
+                    if (!edgeOnly) {
                     // Tinted frosted fill like Telegram's bar: deep blue-grey
                     // in dark; in light a grey-blue board (Apple-style) so the
                     // flat white stock keys separate from it instead of
@@ -1267,6 +1276,7 @@ public final class GboardFrostedGlassRuntime {
                             Shader.TileMode.CLAMP));
                     canvas.drawRect(rect.left, rect.bottom - rect.height() * 0.18f,
                             rect.right, rect.bottom, paint);
+                    }
                     // Edge refraction (lens bend) imitation: the board is a
                     // cross-window blur, so the backdrop cannot be sampled
                     // here; instead the rim bends light the way a glass
@@ -1278,26 +1288,37 @@ public final class GboardFrostedGlassRuntime {
                     // Telegram bar rim: violet-blue from the left, warm
                     // pink from the right, bright arc along the top.
                     // Gradients only, no lines - one rim total.
-                    float edge = 36f * density;
+                    float edge = (edgeOnly ? 20f : 36f) * density;
                     paint.setShader(new LinearGradient(rect.left, 0, rect.left + edge, 0,
-                            new int[]{Color.argb(scale(dark ? 165 : 120), 128, 150, 255),
+                            new int[]{Color.argb(scale(dark ? 150 : 120), 128, 150, 255),
                                     Color.argb(scale(dark ? 70 : 48), 150, 190, 255),
                                     Color.argb(0, 150, 190, 255)},
                             new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
                     canvas.drawRect(rect.left, rect.top, rect.left + edge, rect.bottom, paint);
                     paint.setShader(new LinearGradient(rect.right, 0, rect.right - edge, 0,
-                            new int[]{Color.argb(scale(dark ? 140 : 105), 255, 170, 200),
+                            new int[]{Color.argb(scale(dark ? 135 : 105), 255, 170, 200),
                                     Color.argb(scale(dark ? 58 : 40), 255, 205, 180),
                                     Color.argb(0, 255, 205, 180)},
                             new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
                     canvas.drawRect(rect.right - edge, rect.top, rect.right, rect.bottom, paint);
                     // Bright bend band just inside the top rim.
-                    paint.setShader(new LinearGradient(0, rect.top, 0, rect.top + edge,
-                            new int[]{Color.argb(scale(dark ? 205 : 175), 255, 255, 255),
-                                    Color.argb(scale(dark ? 85 : 65), 235, 244, 255),
+                    float topBand = 24f * density;
+                    paint.setShader(new LinearGradient(0, rect.top, 0, rect.top + topBand,
+                            new int[]{Color.argb(scale(dark ? 235 : 200), 255, 255, 255),
+                                    Color.argb(scale(dark ? 110 : 80), 235, 244, 255),
                                     Color.argb(0, 235, 244, 255)},
-                            new float[]{0f, 0.4f, 1f}, Shader.TileMode.CLAMP));
-                    canvas.drawRect(rect.left, rect.top, rect.right, rect.top + edge, paint);
+                            new float[]{0f, 0.35f, 1f}, Shader.TileMode.CLAMP));
+                    canvas.drawRect(rect.left, rect.top, rect.right, rect.top + topBand, paint);
+                    // Lens depth: a soft shadow just under the bright bend,
+                    // so the edge reads as thick glass, not a painted line.
+                    paint.setShader(new LinearGradient(0, rect.top + topBand * 0.55f, 0,
+                            rect.top + topBand * 1.7f,
+                            new int[]{Color.argb(0, 8, 14, 24),
+                                    Color.argb(scale(dark ? 70 : 48), 8, 14, 24),
+                                    Color.argb(0, 8, 14, 24)},
+                            new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+                    canvas.drawRect(rect.left, rect.top + topBand * 0.55f, rect.right,
+                            rect.top + topBand * 1.7f, paint);
                     // Corner glints where the top arc meets the sides.
                     float glint = 90f * density;
                     paint.setShader(new android.graphics.RadialGradient(
@@ -1334,12 +1355,17 @@ public final class GboardFrostedGlassRuntime {
                         new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawPath(rimPath, paint);
                 paint.setMaskFilter(null);
-                paint.setStrokeWidth(1.2f * density);
+                paint.setStrokeWidth(1.5f * density);
+                boolean darkRim = (android.content.res.Resources.getSystem()
+                        .getConfiguration().uiMode
+                        & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                        == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+                int rimRgb = darkRim ? 0xFFFFFF : 0x8CA6C8;
                 paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                        new int[]{Color.argb(scale(240), 255, 255, 255),
-                                Color.argb(scale(110), 255, 255, 255),
-                                Color.argb(scale(55), 255, 255, 255),
-                                Color.argb(scale(110), 255, 255, 255)},
+                        new int[]{Color.argb(scale(255), Color.red(rimRgb), Color.green(rimRgb), Color.blue(rimRgb)),
+                                Color.argb(scale(150), Color.red(rimRgb), Color.green(rimRgb), Color.blue(rimRgb)),
+                                Color.argb(scale(80), Color.red(rimRgb), Color.green(rimRgb), Color.blue(rimRgb)),
+                                Color.argb(scale(140), Color.red(rimRgb), Color.green(rimRgb), Color.blue(rimRgb))},
                         new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawPath(rimPath, paint);
                 paint.setShader(null);
@@ -1380,30 +1406,24 @@ public final class GboardFrostedGlassRuntime {
     private static void ensureGlassChrome(View root, State state) {
         try {
             if (root == null) return;
-            if (state.chromeView == root && root.getBackground() == state.chromeCombined) {
-                GboardFrostedGlassShape shape =
-                        GboardFrostedGlassShape.resolve(root, state.chromeOriginal);
-                if (shape != null && state.chromeDrawable != null) {
-                    state.chromeDrawable.setShape(shape);
-                    state.chromeDrawable.setBlurStrength(state.blurStrength);
-                }
+            Drawable bg = root == state.localBlurView
+                    && root.getBackground() == state.localCombinedBackground
+                    ? state.localOriginalBackground : root.getBackground();
+            GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, bg);
+            if (shape == null) return;
+            if (state.chromeView == root && root.getForeground() == state.chromeDrawable
+                    && state.chromeDrawable != null) {
+                state.chromeDrawable.setShape(shape);
+                state.chromeDrawable.setBlurStrength(state.blurStrength);
                 return;
             }
-            Drawable original = root.getBackground();
-            if (original instanceof ThemeBlurBackground) return;
             restoreGlassChrome(state);
-            GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, original);
-            if (shape == null) return;
-            TelegramGlassChrome chrome = new TelegramGlassChrome(state.blurStrength);
+            TelegramGlassChrome chrome = new TelegramGlassChrome(state.blurStrength, true);
             chrome.setShape(shape);
-            LayerDrawable combined = original == null
-                    ? new LayerDrawable(new Drawable[]{chrome})
-                    : new LayerDrawable(new Drawable[]{original, chrome});
             state.chromeView = root;
-            state.chromeOriginal = original;
-            state.chromeCombined = combined;
+            state.chromeOriginal = root.getForeground();
             state.chromeDrawable = chrome;
-            root.setBackground(combined);
+            root.setForeground(chrome);
             root.invalidate();
         } catch (Throwable ignored) {
             // Decoration only; stock rendering stays.
@@ -1412,15 +1432,14 @@ public final class GboardFrostedGlassRuntime {
 
     private static void restoreGlassChrome(State state) {
         View view = state.chromeView;
-        Drawable combined = state.chromeCombined;
+        Drawable chrome = state.chromeDrawable;
         Drawable original = state.chromeOriginal;
         state.chromeView = null;
-        state.chromeCombined = null;
         state.chromeOriginal = null;
         state.chromeDrawable = null;
-        if (view != null && combined != null) {
+        if (view != null && chrome != null) {
             cleanupStep(() -> {
-                if (view.getBackground() == combined) view.setBackground(original);
+                if (view.getForeground() == chrome) view.setForeground(original);
                 view.invalidate();
             });
         }
@@ -1638,9 +1657,7 @@ public final class GboardFrostedGlassRuntime {
     private static void applySurfaceOpacity(View view, int customOpacity, State state) {
         Drawable background = view == state.localBlurView && state.localBlurDrawable != null
                 && view.getBackground() == state.localCombinedBackground
-                ? state.localOriginalBackground
-                : view == state.chromeView && view.getBackground() == state.chromeCombined
-                ? state.chromeOriginal : view.getBackground();
+                ? state.localOriginalBackground : view.getBackground();
         background = opacityTarget(background);
         if (background == null) return;
         SurfaceAlpha saved = state.originalSurfaceAlphas.get(background);
@@ -2403,7 +2420,6 @@ public final class GboardFrostedGlassRuntime {
         Drawable localCombinedBackground;
         View chromeView;
         Drawable chromeOriginal;
-        Drawable chromeCombined;
         TelegramGlassChrome chromeDrawable;
         boolean windowBackgroundChanged;
         boolean windowBlurApplied;

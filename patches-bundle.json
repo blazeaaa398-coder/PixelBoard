@@ -1,7 +1,7 @@
 {
-  "version": "1.5.5",
-  "created_at": "2026-12-18T00:16:11",
-  "description": "BOS fork v1.5.5: Telegram-bar glass board - deep blue-grey translucent dark / milky matte light, wide coloured edge light (violet-blue left, warm pink right), bright top arc, corner glints, single rim with soft glow; keys flat stock; AI/Voice/Signature Bypass default off.",
-  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.5.5/patches-1.5.5.mpp",
+  "version": "1.5.6",
+  "created_at": "2026-12-18T01:07:13",
+  "description": "BOS fork v1.5.6: glass rim moved to keyboard-root foreground (edge-light only) - as a background layer it sat under the body surface and was invisible on device; bright top bend band + lens shadow, coloured side light, single bright rim; fill stays in background; keys flat stock; AI/Voice/Signature Bypass default off.",
+  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.5.6/patches-1.5.6.mpp",
   "signature_download_url": ""
 }

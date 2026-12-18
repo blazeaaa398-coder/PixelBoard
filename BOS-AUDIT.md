@@ -175,3 +175,12 @@ blur backdrop cannot be sampled, edge light imitates refraction; screen
 capture would be needed for true refraction and is not acceptable.
 Local rendering only, no new network/clipboard/identifier code or
 permissions. Not device-tested.
+
+Device verdict on 1.5.5: still flat, nothing changed. Root cause found
+in code: on the local-blur path the chrome was a layer of the root
+BACKGROUND, under the keyboard body surface (alpha ~178 at his settings),
+so rim/edge light were covered. 1.5.6: edge light (top bend band, lens
+shadow, coloured side gradients, corner glints, single 1.5dp rim) drawn
+as root FOREGROUND above the surfaces, fill stays in background; original
+foreground saved/restored on disable. Local rendering only, no new
+network/clipboard/identifier code or permissions. Not device-tested.
