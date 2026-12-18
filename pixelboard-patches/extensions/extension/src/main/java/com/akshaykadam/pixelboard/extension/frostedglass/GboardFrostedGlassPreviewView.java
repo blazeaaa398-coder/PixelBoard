@@ -182,40 +182,33 @@ public final class GboardFrostedGlassPreviewView extends View {
         canvas.drawRect(0, panelTop, width, height, paint);
         paint.setShader(null);
 
-        // Blur lift veil: same plateau/dissolve as the runtime. 0 = none.
+        // Blur lift veil: multilayer profile, same as runtime. 0 = none.
         if (blurLift > 0) {
-            int topAlpha = Math.round(blurLift * 0.72f);
+            float f = blurLift / 100f;
+            int topAlpha = Math.round(96f * f);
             if (topAlpha > 0) {
-                float liftFraction = blurLift / 100f;
-                float plateau = 0.30f + 0.18f * liftFraction;
-                float dissolveEnd = plateau + 0.37f;
+                float coverage = 0.25f + 0.75f * f;
                 float panelHeight = height - panelTop;
-                float veilBottom = panelTop + panelHeight * dissolveEnd;
-                // BOS 1.5.28: frost front rises bottom-up with the
-                // slider (same as runtime drawBlurLiftVeil).
-                float front = plateau * (1f - liftFraction);
-                float veilTop = panelTop + panelHeight * front;
+                float veilBottom = panelTop + panelHeight * coverage;
                 int r = dark ? 58 : 255, g = dark ? 76 : 255, b = dark ? 96 : 255;
-                int[] veilColors = new int[samples];
-                float[] veilStops = new float[samples];
-                for (int i = 0; i < samples; i++) {
-                    float t = i / (float) (samples - 1);
-                    float y = front + t * (dissolveEnd - front);
-                    float a = 1f;
-                    if (y < front + 0.08f) {
-                        float u = Math.max(0f, (y - front) / 0.08f);
-                        a = u * u * (3f - 2f * u);
-                    }
-                    if (y > plateau) {
-                        float u = (y - plateau) / (dissolveEnd - plateau);
-                        a *= 1f - u * u * (3f - 2f * u);
-                    }
-                    veilColors[i] = Color.argb(Math.round(topAlpha * a), r, g, b);
+                int veilSamples = 32;
+                int[] veilColors = new int[veilSamples];
+                float[] veilStops = new float[veilSamples];
+                for (int i = 0; i < veilSamples; i++) {
+                    float t = i / (float) (veilSamples - 1);
+                    float y = t * coverage;
+                    float u = Math.max(0f, 1f - t);
+                    double layer = 0.50 * Math.pow(u, 1.4)
+                            + 0.32 * Math.pow(u, 3.0)
+                            + 0.18 * Math.pow(u, 6.0);
+                    double baseLayer = 0.20 * f * f * (1.0 - 0.55 * y);
+                    double a = Math.min(1.0, layer + baseLayer);
+                    veilColors[i] = Color.argb(Math.round(topAlpha * (float) a), r, g, b);
                     veilStops[i] = t;
                 }
-                paint.setShader(new LinearGradient(0, veilTop, 0, veilBottom,
+                paint.setShader(new LinearGradient(0, panelTop, 0, veilBottom,
                         veilColors, veilStops, Shader.TileMode.CLAMP));
-                canvas.drawRect(0, veilTop, width, veilBottom, paint);
+                canvas.drawRect(0, panelTop, width, veilBottom, paint);
                 paint.setShader(null);
             }
         }
