@@ -32,6 +32,10 @@ public final class GboardFrostedGlassSettingsFeature
     private final String radiusSummary;
     private final String zonedFrostTitle;
     private final String zonedFrostSummary;
+    private final String frostStyleTitle;
+    private final String frostStyleSummary;
+    private final String frostStyleAsd;
+    private final String frostStyleToolbar;
     private final String transparencyTitle;
     private final String transparencySummary;
     private final String transparencyTheme;
@@ -62,6 +66,10 @@ public final class GboardFrostedGlassSettingsFeature
         radiusSummary = text(context, R.string.gboard_patches_frosted_glass_radius_summary);
         zonedFrostTitle = text(context, R.string.gboard_patches_frosted_glass_zoned_frost_title);
         zonedFrostSummary = text(context, R.string.gboard_patches_frosted_glass_zoned_frost_summary);
+        frostStyleTitle = text(context, R.string.gboard_patches_frosted_glass_frost_style_title);
+        frostStyleSummary = text(context, R.string.gboard_patches_frosted_glass_frost_style_summary);
+        frostStyleAsd = text(context, R.string.gboard_patches_frosted_glass_frost_style_asd);
+        frostStyleToolbar = text(context, R.string.gboard_patches_frosted_glass_frost_style_toolbar);
         transparencyTitle = text(context, R.string.gboard_patches_frosted_glass_transparency_title);
         transparencySummary = text(context, R.string.gboard_patches_frosted_glass_transparency_summary);
         transparencyTheme = text(context, R.string.gboard_patches_frosted_glass_transparency_theme);
@@ -139,12 +147,16 @@ public final class GboardFrostedGlassSettingsFeature
                             GboardFrostedGlassSettings.readKeyTransparencyMode(preferences))
                     ? GboardFrostedGlassSettings.readKeyCustomOpacity(preferences) : -1;
             boolean previewZoned = GboardFrostedGlassSettings.readZonedFrost(preferences);
+            String frostStyle = GboardFrostedGlassSettings.readFrostStyle(preferences);
+            int previewFrostStyle = GboardFrostedGlassSettings.FROST_STYLE_TOOLBAR
+                    .equals(frostStyle) ? 1 : 0;
             rows.add(new GboardPatchesSettingsContract.CustomViewRow(
                     previewTitle, previewSummary, enabled, previewContext -> {
                         GboardFrostedGlassPreviewView preview =
                                 new GboardFrostedGlassPreviewView(previewContext);
                         preview.setBlurStrength(strength);
                         preview.setZonedFrost(previewZoned);
+                        preview.setFrostStyle(previewFrostStyle);
                         preview.setTransparency(previewTransparency);
                         preview.setKeyTransparency(previewKeyTransparency);
                         previewRef.set(preview);
@@ -175,6 +187,27 @@ public final class GboardFrostedGlassSettingsFeature
                         if (preview != null) preview.setZonedFrost(value);
                         GboardPatchesSettingsContract.refresh(host);
                     }));
+            // BOS 1.5.44: two Raised-frost styles to compare.
+            rows.add(new GboardPatchesSettingsContract.SelectorRow(
+                    frostStyleTitle, frostStyleSummary,
+                    previewFrostStyle == 1 ? frostStyleToolbar : frostStyleAsd,
+                    enabled, () -> GboardPatchesSettingsContract.showChoiceDialog(
+                            host, frostStyleTitle,
+                            new String[]{frostStyleAsd, frostStyleToolbar},
+                            new String[]{GboardFrostedGlassSettings.FROST_STYLE_ASD,
+                                    GboardFrostedGlassSettings.FROST_STYLE_TOOLBAR},
+                            frostStyle, "", () -> { }, value -> {
+                                if (!GboardFrostedGlassSettings.writeFrostStyle(context, value)) {
+                                    Log.w(TAG, "Failed to persist frost style");
+                                }
+                                GboardFrostedGlassPreviewView preview = previewRef.get();
+                                if (preview != null) {
+                                    preview.setFrostStyle(
+                                            GboardFrostedGlassSettings.FROST_STYLE_TOOLBAR
+                                                    .equals(value) ? 1 : 0);
+                                }
+                                GboardPatchesSettingsContract.refresh(host);
+                            })));
             addTransparencyRows(rows, host, context, enabled, false, transparencyMode,
                     opacity, previewRef);
             addTransparencyRows(rows, host, context, enabled, true,
