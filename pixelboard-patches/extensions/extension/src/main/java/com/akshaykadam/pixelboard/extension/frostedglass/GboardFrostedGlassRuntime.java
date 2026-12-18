@@ -1206,8 +1206,9 @@ public final class GboardFrostedGlassRuntime {
         // (second key row, ~52% of panel height) upward the fill is
         // exactly the 1.5.11 flat density. Below that it deepens along a
         // smoothstep curve (zero slope at both ends, sampled into many
-        // stops so there is no kink or banding) to full saturated density
-        // at the middle of the spacebar row (~85%), and stays full from
+        // stops so there is no kink or banding) to full density in the
+        // measured navigation-bar colour at the lower edge of the
+        // spacebar row (~93%, BOS 1.5.13), and stays full from
         // there to the bottom edge, so the panel bottom merges into the
         // bottom bar with no visible boundary. Same in light and dark.
         private boolean flatPanel;
@@ -1342,8 +1343,10 @@ public final class GboardFrostedGlassRuntime {
          * BOS 1.5.12: vertical density gradient for flat (custom
          * transparency) mode. Stops: flat 1.5.11 density from the top to
          * the middle of the F row (52% of panel height), then a smoothstep
-         * deepening of alpha and colour saturation to full density at the
-         * middle of the spacebar row (85%), held full to the bottom edge.
+         * deepening of alpha and colour to full density at the lower
+         * edge of the spacebar row (93%, Bos 2026-12-18: bar colour
+         * held to the spacebar's lower edge, dissipation above it),
+         * held full to the bottom edge.
          * Smoothstep has zero slope at both ends and is sampled into 24
          * stops, so the transition has no kink and no visible banding
          * (under one alpha step per pixel on a typical panel). The top
@@ -1358,8 +1361,15 @@ public final class GboardFrostedGlassRuntime {
                 return flatGradient;
             }
             int topR = dark ? 34 : 246, topG = dark ? 48 : 249, topB = dark ? 64 : 252;
-            int botR = dark ? 26 : 238, botG = dark ? 38 : 243, botB = dark ? 52 : 248;
-            float fRow = 0.52f, spaceMid = 0.85f;
+            // BOS 1.5.13: bottom colour measured from Bos screenshots
+            // 2026-12-18 against the actual navigation bar strip under
+            // the keyboard (light 237,237,247; dark 23,26,31). The
+            // 1.5.12 saturated guess (238,243,248 / 26,38,52) was
+            // visibly greener/bluer than the bar. Note the strip is
+            // system/Gboard coloured and can differ per app theme;
+            // these are the measured stock values.
+            int botR = dark ? 23 : 237, botG = dark ? 26 : 237, botB = dark ? 31 : 247;
+            float fRow = 0.52f, spaceMid = 0.93f;
             int samples = 24;
             int[] colors = new int[samples + 2];
             float[] stops = new float[samples + 2];
