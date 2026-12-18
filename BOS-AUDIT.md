@@ -209,3 +209,13 @@ every other surface. Local rendering only, no new
 network/clipboard/identifier code or permissions; the keyboard sees
 all input and nothing new reads or sends it. Not device-tested; Bos
 will install and try it.
+
+Device verdict on 1.5.8 (2026-12-18): the 18% body-area alpha made the
+area under the header toolbar (clipboard/settings) more transparent than
+the header itself; the panel blended into the background. Bos asked for
+the body exactly like the header, changing evenly with the setting.
+1.5.9 removes the 0.18f multiplier only: header and body surfaces share
+the one applySurfaceOpacity alpha formula from Custom transparency.
+Keys, bar, panel shape and system navigation unchanged; 1.5.2-1.5.6
+variants not revived. Local rendering only, no new
+network/clipboard/identifier code or permissions. Not device-tested.

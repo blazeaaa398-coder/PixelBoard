@@ -1,7 +1,7 @@
 {
-  "version": "1.5.8",
-  "created_at": "2026-12-18T09:50:46",
-  "description": "BOS fork v1.5.8: good v1.5.7 keyboard unchanged except the inset keyboard body area is painted at 18% of the surface alpha, removing the sharp white rectangle stacked over the root glass (Bos screenshot 2026-12-18); keys flat stock; AI/Voice/Signature Bypass default off.",
-  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.5.8/patches-1.5.8.mpp",
+  "version": "1.5.9",
+  "created_at": "2026-12-18T10:07:50",
+  "description": "BOS fork v1.5.9: keyboard body area uses the same surface alpha formula as the header (1.5.8 18% multiplier removed), so the whole panel is uniform and Custom transparency changes it evenly; good 1.5.7 board otherwise unchanged, keys flat stock; AI/Voice/Signature Bypass default off.",
+  "download_url": "https://github.com/blazeaaa398-coder/PixelBoard/releases/download/v1.5.9/patches-1.5.9.mpp",
   "signature_download_url": ""
 }
