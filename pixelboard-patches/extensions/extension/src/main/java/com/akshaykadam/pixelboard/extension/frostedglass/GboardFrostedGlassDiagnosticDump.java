@@ -46,7 +46,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * TEMPORARY DIAGNOSTIC (BOS 1.5.21, diagnostic build): dumps the keyboard view
+ * TEMPORARY DIAGNOSTIC (BOS 1.5.22, diagnostic build): dumps the keyboard view
  * hierarchy and drawable styling to Downloads/pixelboard-dump-<time>.txt so
  * the Proton Pass autofill icon sitting off-centre on the power-key
  * sunburst star can be identified from data instead of blind fixes. The
@@ -104,7 +104,7 @@ final class GboardFrostedGlassDiagnosticDump {
     private static String build(Window window, Context context, View root, String headerInfo,
             Map<String, Object> namedObjects, int pass) {
         StringBuilder out = new StringBuilder(256 * 1024);
-        out.append("PixelBoard DIAGNOSTIC hierarchy dump (temporary, BOS 1.5.21, autofill star)\n");
+        out.append("PixelBoard DIAGNOSTIC hierarchy dump (temporary, BOS 1.5.22, autofill star)\n");
         out.append("pass=").append(pass).append(" time=")
                 .append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()))
                 .append('\n');
