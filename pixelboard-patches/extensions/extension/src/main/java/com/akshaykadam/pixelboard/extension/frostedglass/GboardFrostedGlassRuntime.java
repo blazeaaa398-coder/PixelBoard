@@ -4160,10 +4160,10 @@ public final class GboardFrostedGlassRuntime {
             return original.isStateful();
         }
 
-        @Override public boolean setLevel(int level) {
-            boolean changed = original.setLevel(level);
-            if (changed) invalidateSelf();
-            return changed;
+        @Override protected boolean onLevelChange(int level) {
+            original.setLevel(level);
+            invalidateSelf();
+            return true;
         }
 
         @Override public boolean setVisible(boolean visible, boolean restart) {
