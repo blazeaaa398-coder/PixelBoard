@@ -480,6 +480,9 @@ public final class GboardFrostedGlassRuntime {
         resumeFromHide(state);
         state.settingsLoaded = false;
         state.structureDirty = true;
+        // TEMPORARY DIAGNOSTIC (BOS 1.5.21): one hierarchy dump per show,
+        // to capture the Proton Pass autofill icon on its sunburst star.
+        state.diagnosticPending = true;
         installDecorLayoutObserver(window, context, decor, state);
         verifyAndApply(window, context, state);
     }
@@ -533,6 +536,7 @@ public final class GboardFrostedGlassRuntime {
                     applyWindowBlur(window, root, shape, radiusPx, customOpacity, state);
                     reconcileWindowStrip(window, root, customOpacity, state);
                     state.ready = true;
+                    diagnosticAfterApply(window, context, root, state);
                     return;
                 }
                 window.setBackgroundBlurRadius(0);
@@ -544,6 +548,7 @@ public final class GboardFrostedGlassRuntime {
             // Window outline cannot express asymmetric corners or exclude the nav area.
             if (applyMiuiLocalBlur(window, decor, root, radiusPx, customOpacity, state)) {
                 state.ready = true;
+                diagnosticAfterApply(window, context, root, state);
                 return;
             }
             GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, root.getBackground());
@@ -561,16 +566,87 @@ public final class GboardFrostedGlassRuntime {
                 ensureGlassChrome(root, state);
                 state.applied = true;
                 state.ready = true;
+                diagnosticAfterApply(window, context, root, state);
                 return;
             }
             applyWindowBlur(window, root, shape, radiusPx, customOpacity, state);
             reconcileWindowStrip(window, root, customOpacity, state);
             state.ready = true;
+            diagnosticAfterApply(window, context, root, state);
         } catch (Throwable ignored) {
             disable(window);
         }
     }
 
+
+    /**
+     * TEMPORARY DIAGNOSTIC (BOS 1.5.21, diagnostic build): after the first
+     * successful apply of a show in custom-transparency mode, dump the view
+     * hierarchy + drawable styling to Downloads/pixelboard-dump-<time>.txt.
+     * The 1.5.19 dump had no autofill icon in it (it was overwritten by a
+     * later keyboard show without autofill), so the Proton Pass icon sitting
+     * off-centre on the power-key sunburst could not be identified: the
+     * .access-point-item-background views centerAccessPointIcons looks for
+     * are GONE 0x0 in that dump and the visible star is the SunburstRipple
+     * background of key_pos_header_power_key. This dump must be taken with
+     * the autofill icon visible. Remove with
+     * GboardFrostedGlassDiagnosticDump once identified. Gradient, bar
+     * colours, keys, blur and the 1.5.20 root-shadow fix are untouched.
+     */
+    private static void diagnosticAfterApply(Window window, Context context, View root,
+            State state) {
+        try {
+            if (!state.diagnosticPending || state.customOpacity < 0 || root == null) return;
+            state.diagnosticPending = false;
+            StringBuilder info = new StringBuilder();
+            info.append("settings blurStrength=").append(state.blurStrength)
+                    .append(" radiusPx=").append(state.radiusPx)
+                    .append(" customOpacity=").append(state.customOpacity)
+                    .append(" customKeyOpacity=").append(state.customKeyOpacity)
+                    .append(" rootOnlyPanel=").append(state.rootOnlyPanel)
+                    .append(" navigationEnabled=").append(state.navigationEnabled)
+                    .append(" navigationJoined=").append(state.navigationJoined)
+                    .append(" seamlessGlass=").append(state.seamlessGlass)
+                    .append(" seamlessWindowAlpha=").append(state.seamlessWindowAlpha)
+                    .append(" windowBackgroundChanged=").append(state.windowBackgroundChanged)
+                    .append(" windowBlurApplied=").append(state.windowBlurApplied)
+                    .append(" navReason=").append(state.navReason).append('\n');
+            info.append("localShape=").append(shapeInfo(state.localShape))
+                    .append(" windowShape=").append(shapeInfo(state.windowShape)).append('\n');
+            int[] loc = new int[2];
+            root.getLocationOnScreen(loc);
+            info.append("keyboardRoot=").append(root.getClass().getName())
+                    .append(" tag=").append(root.getTag() instanceof String t && t.contains(".") ? t : "?")
+                    .append(" screen=[").append(loc[0]).append(',').append(loc[1])
+                    .append("..").append(loc[0] + root.getWidth()).append(',')
+                    .append(loc[1] + root.getHeight()).append(']');
+            java.util.Map<String, Object> named = new java.util.LinkedHashMap<>();
+            named.put("rootBackground", root.getBackground());
+            named.put("rootForeground", root.getForeground());
+            named.put("localOriginalBackground(theme layer source)", state.localOriginalBackground);
+            named.put("localCombinedBackground(theme+blur+chrome)", state.localCombinedBackground);
+            named.put("localBlurDrawable", state.localBlurDrawable);
+            named.put("localBlurView", state.localBlurView);
+            named.put("chromeOriginal", state.chromeOriginal);
+            named.put("chromeCombined", state.chromeCombined);
+            named.put("chromeDrawable", state.chromeDrawable);
+            named.put("chromeView", state.chromeView);
+            named.put("originalWindowBackground", state.originalWindowBackground);
+            named.put("navTint", state.navTint);
+            named.put("navInput", state.navInput);
+            named.put("marginTintHolder", state.margin);
+            GboardFrostedGlassDiagnosticDump.schedule(window, context, root,
+                    info.toString(), named);
+        } catch (Throwable ignored) {
+            // Diagnostics must never break the keyboard.
+        }
+    }
+
+    private static String shapeInfo(GboardFrostedGlassShape shape) {
+        if (shape == null) return "null";
+        return "bounds=" + shape.bounds + " radii[tl,tr,bl,br]=[" + shape.topLeft + ","
+                + shape.topRight + "," + shape.bottomLeft + "," + shape.bottomRight + "]";
+    }
 
     private static void applyWindowBlur(Window window, View root, GboardFrostedGlassShape shape,
             int radiusPx, int customOpacity, State state) {
@@ -3119,6 +3195,8 @@ public final class GboardFrostedGlassRuntime {
         boolean blurDrawFailureCounted;
         String navReason = "";
         boolean hiding;
+        // TEMPORARY DIAGNOSTIC (BOS 1.5.21): dump once per show.
+        boolean diagnosticPending;
         Runnable hideRestore;
         View hideRestoreHost;
         final int[] location = new int[2];
