@@ -441,16 +441,28 @@ public final class GboardFrostedGlassRuntime {
         state.preDrawObserver = listener;
     }
 
+    // BOS 1.5.28: queried several times per pre-draw pass before; the
+    // answer changes at most when the user toggles an OEM setting, so
+    // cache it briefly instead of hitting WindowManager every frame.
+    private static volatile long crossWindowBlurCheckedAt;
+    private static volatile boolean crossWindowBlurCached;
+
     private static boolean canUseBackgroundBlur(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || context == null) {
             return false;
         }
+        long now = SystemClock.uptimeMillis();
+        if (now - crossWindowBlurCheckedAt < 5000L) return crossWindowBlurCached;
+        boolean result;
         try {
             WindowManager manager = context.getSystemService(WindowManager.class);
-            return manager != null && manager.isCrossWindowBlurEnabled();
+            result = manager != null && manager.isCrossWindowBlurEnabled();
         } catch (Throwable ignored) {
-            return false;
+            result = false;
         }
+        crossWindowBlurCached = result;
+        crossWindowBlurCheckedAt = now;
+        return result;
     }
 
     private static void scheduleApply(Window window, Context context) {
@@ -481,6 +493,8 @@ public final class GboardFrostedGlassRuntime {
         resumeFromHide(state);
         state.settingsLoaded = false;
         state.structureDirty = true;
+        state.localBlurUnavailable = false;
+        state.localBlurUnavailableRoot = null;
         installDecorLayoutObserver(window, context, decor, state);
         verifyAndApply(window, context, state);
     }
@@ -858,6 +872,13 @@ public final class GboardFrostedGlassRuntime {
 
     private static boolean applyKeyboardLocalBlur(Window window, View decor, View keyboardRoot,
             int radiusPx, int customOpacity, State state) {
+        // BOS 1.5.28: known-unavailable local blur (ColorOS) must not
+        // re-run reflection/exception/logging on every pre-draw. The
+        // opacity-only fallback in applyUnlocked paints the panel.
+        if (state.localBlurUnavailable
+                && state.localBlurUnavailableRoot == keyboardRoot) {
+            return false;
+        }
         try {
             if (keyboardRoot == null) return false;
             // Surface targets (and the navigation body tint) come from one discovery.
@@ -933,6 +954,7 @@ public final class GboardFrostedGlassRuntime {
                 return true;
             }
             Object blurDrawable = null;
+            state.localBlurAttempts++;
             try {
                 blurDrawable = createBackgroundBlurDrawable(keyboardRoot, radiusPx, shape, customOpacity >= 0);
             } catch (ReflectiveOperationException unavailable) {
@@ -1033,10 +1055,19 @@ public final class GboardFrostedGlassRuntime {
                 state.localRadiusPx = radiusPx;
                 state.localShape = shape;
             }
+            if (!state.applied) {
+                state.localBlurUnavailable = true;
+                state.localBlurUnavailableRoot = keyboardRoot;
+            }
             return state.applied;
         } catch (Throwable throwable) {
-            Log.w(TAG, "clipped blur unavailable: " + throwable.getClass().getSimpleName(),
-                    throwable);
+            // BOS 1.5.28: log once per opening, not per frame.
+            if (!state.localBlurUnavailable) {
+                Log.w(TAG, "clipped blur unavailable: "
+                        + throwable.getClass().getSimpleName(), throwable);
+            }
+            state.localBlurUnavailable = true;
+            state.localBlurUnavailableRoot = keyboardRoot;
             return false;
         }
     }
@@ -1546,33 +1577,47 @@ public final class GboardFrostedGlassRuntime {
             float plateau = 0.30f + 0.18f * liftFraction;
             float dissolveEnd = plateau + 0.37f;
             float veilBottom = area.top + area.height() * dissolveEnd;
+            // BOS 1.5.28 (Bos direction check): dragging 0 -> 100 the
+            // frost must EXPAND BOTTOM-UP - its front rises from the
+            // A-row level to the top of the panel; dragging back, the
+            // front retreats downward. Before, the veil was anchored
+            // to the top and its plateau grew downward (top-down).
+            // At 100 the front reaches the top: same final look.
+            float front = plateau * (1f - liftFraction);
+            float veilTop = area.top + area.height() * front;
             int key = (dark ? 1 : 0) * 100000 + blurLift * 512 + topAlpha;
             if (liftGradient == null || liftGradientKey != key
-                    || liftGradientTop != area.top || liftGradientBottom != veilBottom) {
+                    || liftGradientTop != veilTop || liftGradientBottom != veilBottom) {
                 int r = dark ? 58 : 255, g = dark ? 76 : 255, b = dark ? 96 : 255;
                 int samples = 24;
                 int[] colors = new int[samples];
                 float[] stops = new float[samples];
                 for (int i = 0; i < samples; i++) {
                     float t = i / (float) (samples - 1);
-                    float y = t * dissolveEnd;
+                    float y = front + t * (dissolveEnd - front);
+                    // Soft rising front: fade in over 8% of panel
+                    // height so no straight line appears at the front.
                     float a = 1f;
+                    if (y < front + 0.08f) {
+                        float u = Math.max(0f, (y - front) / 0.08f);
+                        a = u * u * (3f - 2f * u);
+                    }
                     if (y > plateau) {
                         float u = (y - plateau) / (dissolveEnd - plateau);
-                        a = 1f - u * u * (3f - 2f * u);
+                        a *= 1f - u * u * (3f - 2f * u);
                     }
                     colors[i] = Color.argb(Math.round(topAlpha * a), r, g, b);
                     stops[i] = t;
                 }
-                liftGradient = new LinearGradient(0, area.top, 0, veilBottom,
+                liftGradient = new LinearGradient(0, veilTop, 0, veilBottom,
                         colors, stops, Shader.TileMode.CLAMP);
-                liftGradientTop = area.top;
+                liftGradientTop = veilTop;
                 liftGradientBottom = veilBottom;
                 liftGradientKey = key;
             }
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(liftGradient);
-            canvas.drawRect(area.left, area.top, area.right, veilBottom, paint);
+            canvas.drawRect(area.left, veilTop, area.right, veilBottom, paint);
             paint.setShader(null);
         }
 
@@ -1847,9 +1892,18 @@ public final class GboardFrostedGlassRuntime {
         // content. They now run only when a cheap tree signature
         // (ids, geometry, visibility, wide-container backgrounds) or
         // the settings actually changed; a stable frame is a no-op.
-        long signature = treeSignature(root, state);
+        // BOS 1.5.28: treeSignature walks every view; computing it on
+        // every pre-draw was itself per-frame work. A stable keyboard
+        // re-checks at most 4x/s; structure changes check immediately.
+        long nowMs = SystemClock.uptimeMillis();
+        boolean heavyDue = !state.heavyDone
+                || state.structurePass == state.pass
+                || nowMs - state.lastHeavyCheckAt >= 250L;
+        long signature = heavyDue ? treeSignature(root, state) : state.heavySignature;
+        if (heavyDue) state.lastHeavyCheckAt = nowMs;
         if (!state.heavyDone || signature != state.heavySignature
                 || state.structurePass == state.pass) {
+            state.heavyPasses++;
             if (state.rootOnlyPanel) {
                 suppressStripRectangles(decor, root, state);
             } else if (!state.stripSuppressions.isEmpty()
@@ -2488,6 +2542,11 @@ public final class GboardFrostedGlassRuntime {
                 .append(" glassChrome=").append(state.chromeDrawable != null)
                 .append(" crossWindowBlur=")
                 .append(canUseBackgroundBlur(root.getContext()))
+                .append('\n');
+        out.append("pass=").append(state.pass)
+                .append(" heavyPasses=").append(state.heavyPasses)
+                .append(" localBlurAttempts=").append(state.localBlurAttempts)
+                .append(" localBlurUnavailable=").append(state.localBlurUnavailable)
                 .append('\n');
         int[] counter = new int[1];
         dumpView(root, root, 0, out, counter);
@@ -3579,6 +3638,17 @@ public final class GboardFrostedGlassRuntime {
         int chromeRootW = -1;
         int chromeRootH = -1;
         boolean dumpWritten;
+        // BOS 1.5.28: negative cache for the local-blur backends. On
+        // ColorOS both reflection paths fail; retrying them on every
+        // pre-draw (reflection + exception + Log.w stack trace) kept
+        // the IME thread busy and the glass stuttered over scrolling
+        // content even after the 1.5.27 redraw-loop fix. Try once per
+        // keyboard opening, then go straight to opacity-only glass.
+        boolean localBlurUnavailable;
+        View localBlurUnavailableRoot;
+        int localBlurAttempts;
+        int heavyPasses;
+        long lastHeavyCheckAt;
         String navReason = "";
         boolean hiding;
         Runnable hideRestore;
