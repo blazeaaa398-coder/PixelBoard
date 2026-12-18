@@ -207,8 +207,14 @@ public final class GboardFrostedGlassPreviewView extends View {
         paint.setStrokeWidth(0.8f * density);
         paint.setColor(dark ? Color.argb(120, 255, 255, 255)
                 : Color.argb(100, 118, 128, 142));
-        canvas.drawRect(0.4f * density, panelTop + 0.4f * density,
-                width - 0.4f * density, height - 0.4f * density, paint);
+        // BOS 1.5.36: outline without the bottom segment (runtime
+        // clips it too) - no strip line above the bottom bar.
+        android.graphics.Path outline = new android.graphics.Path();
+        outline.moveTo(0.4f * density, height);
+        outline.lineTo(0.4f * density, panelTop + 0.4f * density);
+        outline.lineTo(width - 0.4f * density, panelTop + 0.4f * density);
+        outline.lineTo(width - 0.4f * density, height);
+        canvas.drawPath(outline, paint);
         paint.setStyle(Paint.Style.FILL);
     }
 
