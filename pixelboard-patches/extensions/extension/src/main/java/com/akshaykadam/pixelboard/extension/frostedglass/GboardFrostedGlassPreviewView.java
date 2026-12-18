@@ -149,10 +149,14 @@ public final class GboardFrostedGlassPreviewView extends View {
         int customAlpha = transparency < 0 ? 210
                 : Math.round((100 - transparency) * 255f / 100f);
         int rootAlpha = 255 - Math.round((255 - customAlpha) * (255 - customAlpha) / 255f);
-        paint.setShader(null);
-        paint.setColor(dark ? Color.argb(rootAlpha, 30, 36, 44)
-                : Color.argb(rootAlpha, 242, 244, 248));
-        canvas.drawRect(0, panelTop, width, height, paint);
+        // BOS 1.5.32: picture frost on = theme layer off, the picture
+        // is the panel (runtime applySurfaceOpacity does the same).
+        if (!zonedFrost) {
+            paint.setShader(null);
+            paint.setColor(dark ? Color.argb(rootAlpha, 30, 36, 44)
+                    : Color.argb(rootAlpha, 242, 244, 248));
+            canvas.drawRect(0, panelTop, width, height, paint);
+        }
 
         // Chrome flat gradient, same anchors/colours as the runtime:
         // flat density to the F-row middle (52%), smoothstep to full
@@ -160,12 +164,14 @@ public final class GboardFrostedGlassPreviewView extends View {
         int fillAlpha = (dark ? 64 : 84) + Math.round(blurStrength * 0.55f);
         int topR = dark ? 34 : 246, topG = dark ? 48 : 249, topB = dark ? 64 : 252;
         int botR = dark ? 23 : 237, botG = dark ? 26 : 237, botB = dark ? 31 : 247;
+        // BOS 1.5.32 picture frost: transparent at the Custom
+        // transparency density down to the top of the A row (42%),
+        // then one smoothstep of growing frost to full bar colour at
+        // 93%. Toggle off = previous gradient anchors.
         float[] anchorY = zonedFrost
-                ? new float[]{0f, 0.40f, 0.52f, 0.59f, 0.73f, 0.79f, 0.90f, 1f}
+                ? new float[]{0f, 0.42f, 0.93f, 1f}
                 : new float[]{0f, 0.52f, 0.93f, 1f};
-        float[] anchorS = zonedFrost
-                ? new float[]{0f, 0f, 0.08f, 0.18f, 0.38f, 0.62f, 1f, 1f}
-                : new float[]{0f, 0f, 1f, 1f};
+        float[] anchorS = new float[]{0f, 0f, 1f, 1f};
         int samples = 48;
         int[] colors = new int[samples];
         float[] stops = new float[samples];
@@ -182,8 +188,9 @@ public final class GboardFrostedGlassPreviewView extends View {
                 }
                 s = anchorS[a];
             }
-            // BOS 1.5.31 picture frost: top stays near-transparent.
-            float baseAlpha = zonedFrost ? fillAlpha * 0.45f : fillAlpha;
+            // BOS 1.5.32: picture top alpha is the Custom
+            // transparency slider value itself.
+            float baseAlpha = zonedFrost ? customAlpha : fillAlpha;
             colors[i] = Color.argb(
                     Math.round(baseAlpha + (255 - baseAlpha) * s),
                     Math.round(topR + (botR - topR) * s),
@@ -203,7 +210,12 @@ public final class GboardFrostedGlassPreviewView extends View {
                 float px = ((hx & 0xffff) / 65535f) * width;
                 float py = panelTop + ((hy & 0xffff) / 65535f) * (height - panelTop);
                 float depth = (py - panelTop) / Math.max(1f, height - panelTop);
-                int a = Math.round(10 + 46 * depth);
+                // Grain only inside the frost (below the A-row top),
+                // fading out in the full bar strip.
+                float tt = Math.max(0f, Math.min(1f, (depth - 0.42f) / 0.51f));
+                float s = tt * tt * (3f - 2f * tt);
+                int a = Math.round(52f * (0.4f + blurStrength / 70f)
+                        * (float) Math.sin(Math.PI * Math.min(1f, s * 1.12f)));
                 paint.setColor(dark ? Color.argb(a, 200, 220, 240)
                         : Color.argb(a, 255, 255, 255));
                 canvas.drawCircle(px, py, density * 1.1f, paint);
