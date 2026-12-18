@@ -3014,6 +3014,12 @@
     <string name="gboard_patches_frosted_glass_frost_style_toolbar">
         <translation locale="en">Fade at top panel</translation>
     </string>
+    <string name="gboard_patches_frosted_glass_frosted_keys_summary">
+        <translation locale="en">Matte translucent keycaps in the panel tone, with the frost showing through. Letters, press feedback and popups stay as they were. Off returns the previous key opacity.</translation>
+    </string>
+    <string name="gboard_patches_frosted_glass_frosted_keys_title">
+        <translation locale="en">Frosted keys</translation>
+    </string>
     <string name="gboard_patches_frosted_glass_zoned_frost_title">
         <translation locale="en">Raised frost</translation>
     </string>
