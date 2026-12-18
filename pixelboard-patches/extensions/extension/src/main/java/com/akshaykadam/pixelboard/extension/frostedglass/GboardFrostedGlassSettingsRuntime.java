@@ -61,6 +61,16 @@ public final class GboardFrostedGlassSettingsRuntime {
         }
     }
 
+    /** 0 = fade after ASD row, 1 = fade at the top toolbar panel. */
+    public static int frostStyle() {
+        try {
+            return GboardFrostedGlassSettings.FROST_STYLE_TOOLBAR.equals(
+                    GboardFrostedGlassSettings.readFrostStyle(prefs())) ? 1 : 0;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
     public static int customOpacityPercent() {
         try {
             SharedPreferences p = prefs();
