@@ -11,6 +11,8 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.Outline;
 import android.graphics.drawable.Drawable;
@@ -553,6 +555,7 @@ public final class GboardFrostedGlassRuntime {
                 state.customOpacity = GboardFrostedGlassSettingsRuntime.customOpacityPercent();
                 state.customKeyOpacity = GboardFrostedGlassSettingsRuntime.customKeyOpacity();
                 state.navigationEnabled = GboardFrostedGlassSettingsRuntime.isSeamlessNavBarEnabled();
+                state.voiceStripEnabled = GboardFrostedGlassSettingsRuntime.voiceStripFrameless();
                 state.settingsLoaded = true;
                 state.settingsLoadedAt = SystemClock.uptimeMillis();
             }
@@ -577,8 +580,10 @@ public final class GboardFrostedGlassRuntime {
             // configure, show, a root/size/background/alpha change or
             // a settings reload all take the full path below, exactly
             // as before; blur mode is never skipped.
-            // BOS 1.5.49 diagnostic: voice-bar hierarchy dump.
-            maybeVoiceDump(context, root, state);
+            // BOS 1.5.50: frameless voice strip (dumps removed).
+            // Checked before the stable-frame skip so the strip is
+            // wrapped/restored the frame dictation starts or ends.
+            maybeVoiceStrip(root, state);
             Drawable themeTarget = state.chromeOriginal == null ? null
                     : opacityTarget(state.chromeOriginal);
             if (state.applied && state.settingsLoaded && !state.structureDirty
@@ -3437,6 +3442,7 @@ public final class GboardFrostedGlassRuntime {
         restoreAlphas(state.originalSurfaceAlphas);
         restoreStripSuppressions(state);
         restoreIconCenters(state);
+        restoreVoiceStrip(state);
         if (state.localBlurView != null && state.localBlurDrawable != null) {
             cleanupStep(() -> {
                 if (state.localBlurView.getBackground() == state.localCombinedBackground)
@@ -3801,193 +3807,381 @@ public final class GboardFrostedGlassRuntime {
 
 
     /**
-     * BOS 1.5.49 diagnostic (Bos 2026-12-18 22:48): voice-input bar.
-     * He wants the sound-reactive strip edge-to-edge, no borders,
-     * dissipating above the keys, behind a toggle that restores the
-     * stock look. The dictation UI is built into Gboard and its views
-     * are hidden (w=0) in every normal dump, so blind styling could
-     * break dictation. This build only observes: throttled header
-     * signature checks, and on change a full hierarchy dump to
-     * Downloads as pixelboard-voice-dump-<date-time>.txt. No input
-     * content, no view text. Removed once the targeted fix lands.
+     * BOS 1.5.50 frameless voice strip (Bos 2026-12-18 23:05, voice
+     * dumps + screenshots of the 1.5.49 diagnostic): remove the
+     * voice-input strip frame completely, dissipate it at the sides
+     * from edge to edge and across the buttons, keep the sound
+     * animation exactly as stock, separate Frosted Glass toggle whose
+     * off position restores the stock strip.
+     *
+     * What the dumps proved: during dictation Gboard sets one
+     * obfuscated drawable (class "flw", alpha 255) as the background
+     * of ScaledKeyboardViewInner (x=36, w=1008 of the 1080 root,
+     * y=24, h=132); in every non-voice dump that background is null.
+     * That drawable alone paints the pill fill, its frame border and
+     * the sound-reactive glow line. The X / chevron / check buttons
+     * are children above it, so wrapping only this background cannot
+     * break dictation, touches or the icons.
+     *
+     * The wrapper draws the original drawable unchanged (same frame,
+     * same sound animation, callback forwarded so its invalidations
+     * still redraw the view), stretched to the full panel width, then
+     * multiplies it by two alpha masks: horizontal, fading to zero at
+     * both panel edges across the button zones, and vertical, fading
+     * in from the top edge (killing the top frame line and corners)
+     * and out at the very bottom. No hard rectangle survives: fill,
+     * border and glow all dissipate. Ancestors up to the root get
+     * clipChildren/clipToPadding off while wrapped so the glow can
+     * actually reach the panel edges; the root outline still clips
+     * it to the approved panel shape. Original clip flags, and the
+     * exact stock drawable on toggle-off / session end, are restored.
+     * If Gboard replaces the background itself (dictation ends), the
+     * record is dropped without touching its new background.
      */
-    private static void maybeVoiceDump(Context context, View root, State state) {
-        if (root == null || context == null || state.voiceDumpCount >= 20) return;
-        long now = SystemClock.uptimeMillis();
-        if (now - state.voiceDumpLastCheckAt < 400L) return;
-        state.voiceDumpLastCheckAt = now;
+    private static void maybeVoiceStrip(View root, State state) {
         try {
-            long signature = headerSignature(root, 0, 0L);
-            if (signature == state.voiceDumpSignature) return;
-            state.voiceDumpSignature = signature;
-            state.voiceDumpCount++;
-            root.postDelayed(() -> {
-                try {
-                    String text = buildVoiceDump(root, state);
-                    new Thread(() -> writeVoiceDumpFile(context, text),
-                            "pixelboard-voice-dump").start();
-                } catch (Throwable ignored) {
-                    // Diagnostics must never break the keyboard.
-                }
-            }, 250L);
-        } catch (Throwable ignored) {
-            // Diagnostics must never break the keyboard.
-        }
-    }
-
-    private static long headerSignature(View view, int depth, long hash) {
-        if (view == null || depth > 24) return hash;
-        // Only the header band matters: skip the key body below it.
-        if (depth > 0 && view.getTop() > view.getRootView().getHeight() / 4
-                && view.getHeight() > 0) return hash;
-        hash = hash * 31 + view.getClass().getName().hashCode();
-        Object tag = view.getTag();
-        if (tag instanceof String text) hash = hash * 31 + text.hashCode();
-        hash = hash * 31 + view.getVisibility();
-        hash = hash * 31 + view.getWidth();
-        hash = hash * 31 + view.getHeight();
-        hash = hash * 31 + view.getLeft();
-        hash = hash * 31 + view.getTop();
-        Drawable bg = view.getBackground();
-        if (bg != null) hash = hash * 31 + bg.getClass().getName().hashCode();
-        if (view instanceof ViewGroup group) {
-            for (int i = 0; i < group.getChildCount(); i++) {
-                hash = headerSignature(group.getChildAt(i), depth + 1, hash);
-            }
-        }
-        return hash;
-    }
-
-    private static String buildVoiceDump(View root, State state) {
-        StringBuilder out = new StringBuilder(64 * 1024);
-        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat(
-                "yyyy-MM-dd HH:mm:ss", java.util.Locale.US);
-        out.append("PixelBoard voice-bar diagnostic dump ")
-                .append(format.format(new java.util.Date())).append('\n');
-        out.append("blurStrength=").append(state.blurStrength)
-                .append(" zonedFrost=").append(state.zonedFrost)
-                .append(" frostStyle=")
-                .append(state.frostStyle == 1 ? "toolbar" : "asd")
-                .append(" customOpacityAlpha=").append(state.customOpacity)
-                .append(" customKeyOpacityAlpha=").append(state.customKeyOpacity)
-                .append(" voiceDumpCount=").append(state.voiceDumpCount)
-                .append('\n');
-        int[] counter = new int[1];
-        dumpVoiceView(root, root, 0, out, counter);
-        out.append("views=").append(counter[0]).append('\n');
-        return out.toString();
-    }
-
-    private static void dumpVoiceView(View view, View root, int depth,
-            StringBuilder out, int[] counter) {
-        if (view == null || depth > 24 || counter[0] >= 800) return;
-        counter[0]++;
-        for (int i = 0; i < depth; i++) out.append("  ");
-        out.append(view.getClass().getName());
-        if (view.getId() != View.NO_ID) {
-            try {
-                out.append(" id=").append(
-                        view.getResources().getResourceEntryName(view.getId()));
-            } catch (Throwable ignored) {
-                out.append(" id=").append(view.getId());
-            }
-        }
-        Object tag = view.getTag();
-        if (tag instanceof String text) out.append(" tag=").append(text);
-        int[] location = new int[2];
-        int[] rootLocation = new int[2];
-        view.getLocationInWindow(location);
-        root.getLocationInWindow(rootLocation);
-        out.append(" x=").append(location[0] - rootLocation[0])
-                .append(" y=").append(location[1] - rootLocation[1])
-                .append(" w=").append(view.getWidth())
-                .append(" h=").append(view.getHeight())
-                .append(" vis=").append(view.getVisibility())
-                .append(" alpha=").append(view.getAlpha())
-                .append(" elev=").append(view.getElevation())
-                .append(" tz=").append(view.getTranslationZ())
-                .append(" tx=").append(view.getTranslationX())
-                .append(" ty=").append(view.getTranslationY())
-                .append(" sx=").append(view.getScaleX())
-                .append(" sy=").append(view.getScaleY())
-                .append(" clipOutline=").append(view.getClipToOutline())
-                .append(" clipChildren=")
-                .append(view instanceof ViewGroup g ? g.getClipChildren() : "-");
-        out.append(" bg=").append(describeVoiceDrawable(view.getBackground()));
-        out.append(" fg=").append(describeVoiceDrawable(view.getForeground()));
-        out.append('\n');
-        if (view instanceof ViewGroup group) {
-            for (int i = 0; i < group.getChildCount(); i++) {
-                dumpVoiceView(group.getChildAt(i), root, depth + 1, out, counter);
-            }
-        }
-    }
-
-    private static String describeVoiceDrawable(Drawable drawable) {
-        if (drawable == null) return "null";
-        StringBuilder text = new StringBuilder(drawable.getClass().getName());
-        text.append("(alpha=").append(drawable.getAlpha())
-                .append(" bounds=").append(drawable.getBounds());
-        if (drawable instanceof ColorDrawable color) {
-            text.append(" color=#").append(Integer.toHexString(color.getColor()));
-        } else if (drawable instanceof GradientDrawable gradient) {
-            try {
-                if (gradient.getColor() != null) {
-                    text.append(" color=#").append(Integer.toHexString(
-                            gradient.getColor().getDefaultColor()));
-                }
-                int[] colors = gradient.getColors();
-                if (colors != null) {
-                    text.append(" gradient=[");
-                    for (int i = 0; i < colors.length; i++) {
-                        if (i > 0) text.append(',');
-                        text.append('#').append(Integer.toHexString(colors[i]));
+            View wrapped = state.voiceStripView == null
+                    ? null : state.voiceStripView.get();
+            if (state.voiceStripWrapper != null) {
+                if (wrapped != null
+                        && wrapped.getBackground() == state.voiceStripWrapper) {
+                    if (!state.voiceStripEnabled) {
+                        restoreVoiceStrip(state);
+                        return;
                     }
-                    text.append(']');
+                    updateVoiceStripGeometry(root, wrapped, state);
+                    return;
                 }
-                text.append(" orientation=").append(gradient.getOrientation())
-                        .append(" corner=").append(gradient.getCornerRadius())
-                        .append(" shape=").append(gradient.getShape());
-            } catch (Throwable ignored) {
-                // Keep the class/alpha description.
+                // Gboard swapped the background itself: dictation ended
+                // or a new strip arrived. Drop our record, restore the
+                // clip flags, never overwrite Gboard's new background.
+                clearVoiceStripRecord(state);
             }
-        } else if (drawable instanceof LayerDrawable layers) {
-            text.append(" layers=").append(layers.getNumberOfLayers());
-            for (int i = 0; i < layers.getNumberOfLayers() && i < 6; i++) {
-                text.append(" [").append(describeVoiceDrawable(layers.getDrawable(i)))
-                        .append(']');
+            if (!state.voiceStripEnabled || root == null
+                    || root.getWidth() <= 0) return;
+            View candidate = state.voiceStripCandidate == null
+                    ? null : state.voiceStripCandidate.get();
+            if (candidate == null || !candidate.isAttachedToWindow()
+                    || !isDescendant(candidate, root)) {
+                long now = SystemClock.uptimeMillis();
+                if (now - state.voiceStripLastSearchAt < 250L) return;
+                state.voiceStripLastSearchAt = now;
+                candidate = findVoiceStripCandidate(root);
+                state.voiceStripCandidate = candidate == null
+                        ? null : new WeakReference<>(candidate);
+                if (candidate == null) return;
             }
-        } else if (drawable instanceof DrawableWrapper wrapper) {
-            text.append(" wrapped=")
-                    .append(describeVoiceDrawable(wrapper.getDrawable()));
+            Drawable background = candidate.getBackground();
+            if (!isVoiceStripDrawable(background, candidate)) return;
+            VoiceStripDrawable wrapper = new VoiceStripDrawable(background);
+            state.voiceStripView = new WeakReference<>(candidate);
+            state.voiceStripOriginal = background;
+            state.voiceStripWrapper = wrapper;
+            installVoiceStripClips(root, candidate, state);
+            updateVoiceStripGeometry(root, candidate, state);
+            candidate.setBackground(wrapper);
+            candidate.invalidate();
+        } catch (Throwable ignored) {
+            // Decoration only; a failure leaves the stock strip.
         }
-        return text.append(')').toString();
     }
 
-    private static void writeVoiceDumpFile(Context context, String text) {
-        try {
-            String name = "pixelboard-voice-dump-" + new java.text.SimpleDateFormat(
-                    "yyyyMMdd-HHmmss", java.util.Locale.US)
-                    .format(new java.util.Date()) + ".txt";
-            android.content.ContentValues values = new android.content.ContentValues();
-            values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
-            values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
-                        android.os.Environment.DIRECTORY_DOWNLOADS);
-            }
-            android.net.Uri uri = context.getContentResolver().insert(
-                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (uri == null) return;
-            try (java.io.OutputStream stream =
-                    context.getContentResolver().openOutputStream(uri)) {
-                if (stream != null) {
-                    stream.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    /** Topmost wide ScaledKeyboardViewInner: the header strip host. */
+    private static View findVoiceStripCandidate(View root) {
+        View best = null;
+        int bestTop = Integer.MAX_VALUE;
+        int[] rootLocation = new int[2];
+        int[] location = new int[2];
+        root.getLocationInWindow(rootLocation);
+        java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
+        stack.push(root);
+        while (!stack.isEmpty()) {
+            View view = stack.pop();
+            if (view instanceof ViewGroup group) {
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    stack.push(group.getChildAt(i));
                 }
             }
-            Log.i(TAG, "voice diagnostic dump written: " + name);
-        } catch (Throwable failure) {
-            Log.w(TAG, "voice diagnostic dump failed", failure);
+            if (view == root || view.getVisibility() != View.VISIBLE
+                    || !"com.google.android.libraries.inputmethod.widgets"
+                            .concat(".scaledkeyboard.ScaledKeyboardViewInner")
+                            .equals(view.getClass().getName())
+                    || view.getWidth() < root.getWidth() * 0.80f
+                    || view.getHeight() <= 0) {
+                continue;
+            }
+            view.getLocationInWindow(location);
+            int top = location[1] - rootLocation[1];
+            if (top < bestTop) {
+                bestTop = top;
+                best = view;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Only Gboard's own obfuscated strip drawable qualifies: a short
+     * default-package class name ("flw" in the dumps), never an
+     * android.* drawable, never one of ours, spanning the strip host.
+     */
+    private static boolean isVoiceStripDrawable(Drawable drawable, View host) {
+        if (drawable == null || drawable instanceof VoiceStripDrawable) {
+            return false;
+        }
+        String name = drawable.getClass().getName();
+        if (name.length() > 5 || name.contains(".")) return false;
+        Rect bounds = drawable.getBounds();
+        return bounds.width() >= host.getWidth() * 0.80f
+                && bounds.height() > 0;
+    }
+
+    private static void updateVoiceStripGeometry(View root, View view,
+            State state) {
+        if (state.voiceStripWrapper == null) return;
+        int[] rootLocation = new int[2];
+        int[] location = new int[2];
+        root.getLocationInWindow(rootLocation);
+        view.getLocationInWindow(location);
+        int leftInset = location[0] - rootLocation[0];
+        // Edge to edge of the panel; a floating/one-handed geometry
+        // that makes no sense falls back to the strip's own width.
+        if (leftInset < 0 || leftInset > root.getWidth() / 4) {
+            state.voiceStripWrapper.setExpanded(0, view.getWidth());
+        } else {
+            state.voiceStripWrapper.setExpanded(-leftInset,
+                    root.getWidth() - leftInset);
+        }
+    }
+
+    private static void installVoiceStripClips(View root, View view,
+            State state) {
+        android.view.ViewParent parent = view.getParent();
+        while (parent instanceof ViewGroup group && group != root) {
+            state.voiceStripClips.add(new ClipRecord(group,
+                    group.getClipChildren(), group.getClipToPadding()));
+            group.setClipChildren(false);
+            group.setClipToPadding(false);
+            parent = group.getParent();
+        }
+    }
+
+    private static void restoreVoiceStripClips(State state) {
+        for (ClipRecord record : state.voiceStripClips) {
+            ViewGroup group = record.view.get();
+            if (group == null) continue;
+            try {
+                if (!group.getClipChildren()) {
+                    group.setClipChildren(record.clipChildren);
+                }
+                if (!group.getClipToPadding()) {
+                    group.setClipToPadding(record.clipToPadding);
+                }
+            } catch (Throwable ignored) {
+                // A detached ancestor must not block the rest.
+            }
+        }
+        state.voiceStripClips.clear();
+    }
+
+    /** Toggle off / session end: exact stock drawable back in place. */
+    private static void restoreVoiceStrip(State state) {
+        View view = state.voiceStripView == null
+                ? null : state.voiceStripView.get();
+        if (view != null && state.voiceStripWrapper != null
+                && view.getBackground() == state.voiceStripWrapper) {
+            try {
+                view.setBackground(state.voiceStripOriginal);
+                view.invalidate();
+            } catch (Throwable ignored) {
+                // The next Gboard background swap clears it anyway.
+            }
+        }
+        clearVoiceStripRecord(state);
+    }
+
+    private static void clearVoiceStripRecord(State state) {
+        restoreVoiceStripClips(state);
+        state.voiceStripView = null;
+        state.voiceStripOriginal = null;
+        state.voiceStripWrapper = null;
+    }
+
+    private static final class ClipRecord {
+        final WeakReference<ViewGroup> view;
+        final boolean clipChildren;
+        final boolean clipToPadding;
+
+        ClipRecord(ViewGroup view, boolean clipChildren,
+                boolean clipToPadding) {
+            this.view = new WeakReference<>(view);
+            this.clipChildren = clipChildren;
+            this.clipToPadding = clipToPadding;
+        }
+    }
+
+    /**
+     * Draws Gboard's voice-strip drawable full panel width, masked so
+     * the frame dissipates: horizontal fade across both button zones
+     * to zero at the panel edges, vertical fade in from the top frame
+     * line and out at the bottom. The original drawable, its sound
+     * animation and its callback are untouched apart from bounds.
+     */
+    private static final class VoiceStripDrawable extends Drawable
+            implements Drawable.Callback, android.graphics.drawable.Animatable {
+        private final Drawable original;
+        private final Paint maskPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF expanded = new RectF();
+        private int alpha = 255;
+
+        VoiceStripDrawable(Drawable original) {
+            this.original = original;
+            maskPaint.setXfermode(
+                    new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+            original.setCallback(this);
+        }
+
+        void setExpanded(int left, int right) {
+            if (expanded.left == left && expanded.right == right) return;
+            expanded.left = left;
+            expanded.right = right;
+            invalidateSelf();
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            if (bounds.width() <= 0 || bounds.height() <= 0) return;
+            float left = expanded.right > expanded.left
+                    ? expanded.left : bounds.left;
+            float right = expanded.right > expanded.left
+                    ? expanded.right : bounds.right;
+            float top = bounds.top;
+            float bottom = bounds.bottom;
+            RectF rect = new RectF(left, top, right, bottom);
+            int layer = canvas.saveLayer(rect, null);
+            original.setBounds(Math.round(left), Math.round(top),
+                    Math.round(right), Math.round(bottom));
+            original.setAlpha(alpha);
+            original.draw(canvas);
+            // Sides: full strength only in the middle, dissipating
+            // across the X/chevron and check button zones to nothing
+            // at the panel edges.
+            maskPaint.setShader(new LinearGradient(left, top, right, top,
+                    new int[]{0x00000000, 0x46000000, 0xaa000000,
+                            0xff000000, 0xff000000, 0xaa000000,
+                            0x46000000, 0x00000000},
+                    new float[]{0f, 0.08f, 0.16f, 0.27f, 0.73f, 0.84f,
+                            0.92f, 1f},
+                    Shader.TileMode.CLAMP));
+            canvas.drawRect(rect, maskPaint);
+            // Top frame line and corners fade in; the glow at the
+            // bottom keeps full strength and only the last sliver
+            // (the bottom frame edge) fades out.
+            maskPaint.setShader(new LinearGradient(left, top, left, bottom,
+                    new int[]{0x00000000, 0x5a000000, 0xc8000000,
+                            0xff000000, 0xff000000, 0x00000000},
+                    new float[]{0f, 0.14f, 0.28f, 0.42f, 0.94f, 1f},
+                    Shader.TileMode.CLAMP));
+            canvas.drawRect(rect, maskPaint);
+            maskPaint.setShader(null);
+            canvas.restoreToCount(layer);
+        }
+
+        // If Gboard drives the strip animation through the view
+        // background, it must still find an Animatable there.
+        @Override public void start() {
+            if (original instanceof android.graphics.drawable.Animatable a) {
+                a.start();
+            }
+        }
+
+        @Override public void stop() {
+            if (original instanceof android.graphics.drawable.Animatable a) {
+                a.stop();
+            }
+        }
+
+        @Override public boolean isRunning() {
+            return original instanceof android.graphics.drawable.Animatable a
+                    && a.isRunning();
+        }
+
+        @Override public void invalidateDrawable(Drawable who) {
+            invalidateSelf();
+        }
+
+        @Override public void scheduleDrawable(Drawable who,
+                Runnable what, long when) {
+            Drawable.Callback callback = getCallback();
+            if (callback != null) callback.scheduleDrawable(this, what, when);
+        }
+
+        @Override public void unscheduleDrawable(Drawable who,
+                Runnable what) {
+            Drawable.Callback callback = getCallback();
+            if (callback != null) callback.unscheduleDrawable(this, what);
+        }
+
+        @Override public void setAlpha(int alpha) {
+            this.alpha = alpha;
+            original.setAlpha(alpha);
+            invalidateSelf();
+        }
+
+        @Override public int getAlpha() {
+            return alpha;
+        }
+
+        @Override public void setColorFilter(
+                android.graphics.ColorFilter colorFilter) {
+            original.setColorFilter(colorFilter);
+            invalidateSelf();
+        }
+
+        @Override public android.graphics.ColorFilter getColorFilter() {
+            return original.getColorFilter();
+        }
+
+        @Override public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
+        }
+
+        @Override public boolean setState(int[] state) {
+            boolean changed = original.setState(state);
+            if (changed) invalidateSelf();
+            return changed;
+        }
+
+        @Override public int[] getState() {
+            return original.getState();
+        }
+
+        @Override public boolean isStateful() {
+            return original.isStateful();
+        }
+
+        @Override public boolean setLevel(int level) {
+            boolean changed = original.setLevel(level);
+            if (changed) invalidateSelf();
+            return changed;
+        }
+
+        @Override public boolean setVisible(boolean visible, boolean restart) {
+            boolean changed = super.setVisible(visible, restart);
+            original.setVisible(visible, restart);
+            return changed;
+        }
+
+        @Override public boolean getPadding(Rect padding) {
+            return original.getPadding(padding);
+        }
+
+        @Override public int getIntrinsicWidth() {
+            return original.getIntrinsicWidth();
+        }
+
+        @Override public int getIntrinsicHeight() {
+            return original.getIntrinsicHeight();
         }
     }
 
@@ -4093,9 +4287,13 @@ public final class GboardFrostedGlassRuntime {
         long lastHeavyCheckAt;
         String navReason = "";
         boolean hiding;
-        long voiceDumpLastCheckAt;
-        long voiceDumpSignature;
-        int voiceDumpCount;
+        boolean voiceStripEnabled = true;
+        WeakReference<View> voiceStripCandidate;
+        WeakReference<View> voiceStripView;
+        Drawable voiceStripOriginal;
+        VoiceStripDrawable voiceStripWrapper;
+        final List<ClipRecord> voiceStripClips = new ArrayList<>();
+        long voiceStripLastSearchAt;
         Runnable hideRestore;
         View hideRestoreHost;
         final int[] location = new int[2];
