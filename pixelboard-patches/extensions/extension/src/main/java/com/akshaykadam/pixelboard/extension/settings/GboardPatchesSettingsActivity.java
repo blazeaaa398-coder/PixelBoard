@@ -77,6 +77,7 @@ import android.widget.ListAdapter;
 import android.widget.ListView;
 import android.widget.RadioButton;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.VideoView;
@@ -3465,6 +3466,9 @@ public final class GboardPatchesSettingsActivity extends Activity
         if (row instanceof GboardPatchesSettingsContract.SelectorRow selectorRow) {
             return createSelectorRow(selectorRow);
         }
+        if (row instanceof GboardPatchesSettingsContract.SliderRow sliderRow) {
+            return createSliderRow(sliderRow);
+        }
         if (row instanceof GboardPatchesSettingsContract.RadioRow radioRow) {
             return createRadioRow(radioRow);
         }
@@ -3639,6 +3643,77 @@ public final class GboardPatchesSettingsActivity extends Activity
                 runSafely("handle selector row", rowModel.getAction());
             }
         });
+        return row;
+    }
+
+    /**
+     * BOS 1.5.25: percentage slider row. The value label follows the
+     * thumb live while dragging; the action fires once on release, so
+     * the value is persisted (and the screen refreshed) only then.
+     */
+    private View createSliderRow(GboardPatchesSettingsContract.SliderRow rowModel) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(16), dp(16), dp(16), dp(12));
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView titleView = buildRowTitle(rowModel.getTitle());
+        titleView.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        header.addView(titleView);
+        TextView valueView = buildTrailingValue(
+                rowModel.getValue() + rowModel.getValueSuffix());
+        valueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        header.addView(valueView);
+        row.addView(header);
+        row.addView(buildRowSummary(rowModel.getSummary(), false));
+
+        SeekBar seekBar = new SeekBar(this);
+        seekBar.setMax(rowModel.getMaxValue() - rowModel.getMinValue());
+        seekBar.setProgress(rowModel.getValue() - rowModel.getMinValue());
+        seekBar.setContentDescription(rowModel.getTitle());
+        ColorStateList sliderTint = ColorStateList.valueOf(palette.accent);
+        seekBar.setProgressTintList(sliderTint);
+        seekBar.setThumbTintList(sliderTint);
+        seekBar.setProgressBackgroundTintList(
+                ColorStateList.valueOf(blendAlpha(palette.textSecondary, 0.35f)));
+        LinearLayout.LayoutParams seekParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        seekParams.topMargin = dp(8);
+        seekBar.setLayoutParams(seekParams);
+        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                valueView.setText((rowModel.getMinValue() + progress)
+                        + rowModel.getValueSuffix());
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+                int value = rowModel.getMinValue() + bar.getProgress();
+                if (rowModel.getSliderAction() != null) {
+                    runSafely("apply slider row",
+                            () -> rowModel.getSliderAction().accept(value));
+                }
+            }
+        });
+        row.addView(seekBar);
+
+        boolean enabled = rowModel.isEnabled();
+        row.setEnabled(enabled);
+        seekBar.setEnabled(enabled);
+        titleView.setTextColor(enabled ? palette.textPrimary : palette.textDisabled);
+        valueView.setTextColor(enabled ? palette.accent : palette.textDisabled);
+        row.setAlpha(enabled ? 1f : 0.92f);
         return row;
     }
 

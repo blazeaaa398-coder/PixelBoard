@@ -40,6 +40,14 @@ public final class GboardFrostedGlassSettingsRuntime {
         }
     }
 
+    public static int blurLift() {
+        try {
+            return GboardFrostedGlassSettings.readBlurLift(prefs());
+        } catch (Throwable ignored) {
+            return GboardFrostedGlassSettings.DEFAULT_BLUR_LIFT;
+        }
+    }
+
     public static int customOpacityPercent() {
         try {
             SharedPreferences p = prefs();

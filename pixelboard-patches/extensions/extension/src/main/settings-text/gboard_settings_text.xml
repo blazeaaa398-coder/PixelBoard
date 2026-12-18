@@ -2993,6 +2993,12 @@
         <translation locale="th">นำเข้าไม่สำเร็จ: %1$s</translation>
         <translation locale="uk">Помилка імпорту: %1$s</translation>
     </string>
+    <string name="gboard_patches_frosted_glass_blur_lift_summary">
+        <translation locale="en">Raises the frost toward the top of the panel; it dissolves downward. 0 is off.</translation>
+    </string>
+    <string name="gboard_patches_frosted_glass_blur_lift_title">
+        <translation locale="en">Blur lift</translation>
+    </string>
     <string name="gboard_patches_frosted_glass_enabled_summary">
         <translation locale="en">Requires Android 12 or later and a device that supports cross-window blur.</translation>
     </string>
@@ -3006,7 +3012,7 @@
         <translation locale="en">Frosted Glass unavailable</translation>
     </string>
     <string name="gboard_patches_frosted_glass_key_opacity_summary">
-        <translation locale="en">Set key background transparency from 0 to 100%.</translation>
+        <translation locale="en">Drag to set key background transparency from 0 to 100%.</translation>
     </string>
     <string name="gboard_patches_frosted_glass_key_opacity_title">
         <translation locale="en">Custom transparency</translation>
@@ -3021,7 +3027,7 @@
         <translation locale="en">Enter transparency 0-100%</translation>
     </string>
     <string name="gboard_patches_frosted_glass_opacity_summary">
-        <translation locale="en">Set keyboard background transparency from 0 to 100%.</translation>
+        <translation locale="en">Drag to set keyboard background transparency from 0 to 100%.</translation>
     </string>
     <string name="gboard_patches_frosted_glass_opacity_title">
         <translation locale="en">Custom transparency</translation>

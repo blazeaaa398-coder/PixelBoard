@@ -15,4 +15,12 @@ public final class GboardFrostedGlassSettingsTest {
         Assert.assertEquals(GboardFrostedGlassSettings.MAX_BLUR_RADIUS_PX,
                 GboardFrostedGlassSettings.blurStrengthToRadiusPx(100));
     }
+
+    @Test
+    public void blurLiftIsClampedAndDefaultsSubtle() {
+        Assert.assertEquals(0, GboardFrostedGlassSettings.sanitizeBlurLift(-1));
+        Assert.assertEquals(100, GboardFrostedGlassSettings.sanitizeBlurLift(101));
+        Assert.assertEquals(25, GboardFrostedGlassSettings.DEFAULT_BLUR_LIFT);
+        Assert.assertEquals(25, GboardFrostedGlassSettings.readBlurLift(null));
+    }
 }

@@ -13,6 +13,7 @@ public final class GboardFrostedGlassSettings {
     public static final String PREF_KEY_CUSTOM_OPACITY = "pref_frosted_glass_custom_opacity";
     public static final String PREF_KEY_KEY_TRANSPARENCY_MODE = "pref_frosted_glass_key_transparency_mode";
     public static final String PREF_KEY_KEY_CUSTOM_OPACITY = "pref_frosted_glass_key_custom_opacity";
+    public static final String PREF_KEY_BLUR_LIFT = "pref_frosted_glass_blur_lift";
     // Keep the seamless navigation bar preference in the Frosted Glass settings page.
     public static final String PREF_KEY_SEAMLESS_NAV_BAR_ENABLED = "pref_seamless_nav_bar_enabled";
     public static final boolean DEFAULT_SEAMLESS_NAV_BAR_ENABLED = true;
@@ -25,6 +26,13 @@ public final class GboardFrostedGlassSettings {
     public static final String TRANSPARENCY_MODE_CUSTOM = "custom";
     public static final int DEFAULT_CUSTOM_OPACITY = 45;
     public static final int DEFAULT_KEY_CUSTOM_OPACITY = 20;
+    // BOS 1.5.25: blur lift 0-100%. Frost is raised toward the top of
+    // the panel and dissolves downward. Default 25 is a subtle veil so
+    // the effect is visible without changing the approved panel much;
+    // 0 restores the exact pre-1.5.25 look.
+    public static final int DEFAULT_BLUR_LIFT = 25;
+    public static final int MIN_BLUR_LIFT = 0;
+    public static final int MAX_BLUR_LIFT = 100;
     // 0 is least blur; the panel veil stays frosted. 100 is maximum frost.
     public static final int MIN_BLUR_STRENGTH = 0;
     public static final int MAX_BLUR_STRENGTH = 100;
@@ -92,6 +100,20 @@ public final class GboardFrostedGlassSettings {
                 DEFAULT_KEY_CUSTOM_OPACITY);
     }
 
+    public static int readBlurLift(SharedPreferences preferences) {
+        if (preferences == null) {
+            return DEFAULT_BLUR_LIFT;
+        }
+        Object raw = preferences.getAll().get(PREF_KEY_BLUR_LIFT);
+        try {
+            int value = raw instanceof Number number
+                    ? number.intValue() : Integer.parseInt(String.valueOf(raw));
+            return sanitizeBlurLift(value);
+        } catch (Throwable ignored) {
+            return DEFAULT_BLUR_LIFT;
+        }
+    }
+
     public static boolean readSeamlessNavBarEnabled(SharedPreferences preferences) {
         Object value = preferences == null ? null : preferences.getAll().get(PREF_KEY_SEAMLESS_NAV_BAR_ENABLED);
         if (value instanceof Boolean enabled) return enabled;
@@ -123,6 +145,10 @@ public final class GboardFrostedGlassSettings {
 
     public static int sanitizeOpacity(int value) {
         return Math.max(0, Math.min(100, value));
+    }
+
+    public static int sanitizeBlurLift(int value) {
+        return Math.max(MIN_BLUR_LIFT, Math.min(MAX_BLUR_LIFT, value));
     }
 
     public static int sanitizeBlurStrength(int value) {
@@ -165,6 +191,10 @@ public final class GboardFrostedGlassSettings {
         if (preferences != null && !preferences.contains(PREF_KEY_KEY_CUSTOM_OPACITY)) {
             preferences.edit().putInt(PREF_KEY_KEY_CUSTOM_OPACITY,
                     DEFAULT_KEY_CUSTOM_OPACITY).apply();
+        }
+        if (preferences != null && !preferences.contains(PREF_KEY_BLUR_LIFT)) {
+            preferences.edit().putInt(PREF_KEY_BLUR_LIFT,
+                    DEFAULT_BLUR_LIFT).apply();
         }
     }
 
@@ -229,6 +259,14 @@ public final class GboardFrostedGlassSettings {
                     .putString(PREF_KEY_KEYTOP_ALPHA, Integer.toString(alphaByte(opacity)));
         }
         return editor.commit();
+    }
+
+    public static boolean writeBlurLift(Context context, int lift) {
+        if (context == null) {
+            return false;
+        }
+        return editor(context)
+                .putInt(PREF_KEY_BLUR_LIFT, sanitizeBlurLift(lift)).commit();
     }
 
     public static boolean writeSeamlessNavBarEnabled(Context context, boolean enabled) {

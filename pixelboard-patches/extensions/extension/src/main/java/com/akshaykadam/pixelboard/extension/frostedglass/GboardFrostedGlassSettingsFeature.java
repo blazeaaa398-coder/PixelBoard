@@ -30,14 +30,14 @@ public final class GboardFrostedGlassSettingsFeature
     private final String transparencyHelpSummary;
     private final String radiusTitle;
     private final String radiusSummary;
-    private final String radiusHint;
+    private final String blurLiftTitle;
+    private final String blurLiftSummary;
     private final String transparencyTitle;
     private final String transparencySummary;
     private final String transparencyTheme;
     private final String transparencyCustom;
     private final String opacityTitle;
     private final String opacitySummary;
-    private final String opacityHint;
     private final String keyTransparencyTitle;
     private final String keyTransparencySummary;
     private final String keyOpacityTitle;
@@ -58,14 +58,14 @@ public final class GboardFrostedGlassSettingsFeature
         transparencyHelpSummary = text(context, R.string.gboard_patches_frosted_glass_transparency_help_summary);
         radiusTitle = text(context, R.string.gboard_patches_frosted_glass_radius_title);
         radiusSummary = text(context, R.string.gboard_patches_frosted_glass_radius_summary);
-        radiusHint = text(context, R.string.gboard_patches_frosted_glass_radius_hint);
+        blurLiftTitle = text(context, R.string.gboard_patches_frosted_glass_blur_lift_title);
+        blurLiftSummary = text(context, R.string.gboard_patches_frosted_glass_blur_lift_summary);
         transparencyTitle = text(context, R.string.gboard_patches_frosted_glass_transparency_title);
         transparencySummary = text(context, R.string.gboard_patches_frosted_glass_transparency_summary);
         transparencyTheme = text(context, R.string.gboard_patches_frosted_glass_transparency_theme);
         transparencyCustom = text(context, R.string.gboard_patches_frosted_glass_transparency_custom);
         opacityTitle = text(context, R.string.gboard_patches_frosted_glass_opacity_title);
         opacitySummary = text(context, R.string.gboard_patches_frosted_glass_opacity_summary);
-        opacityHint = text(context, R.string.gboard_patches_frosted_glass_opacity_hint);
         keyTransparencyTitle = text(context, R.string.gboard_patches_frosted_glass_key_transparency_title);
         keyTransparencySummary = text(context, R.string.gboard_patches_frosted_glass_key_transparency_summary);
         keyOpacityTitle = text(context, R.string.gboard_patches_frosted_glass_key_opacity_title);
@@ -121,22 +121,26 @@ public final class GboardFrostedGlassSettingsFeature
                     }));
             rows.add(new GboardPatchesSettingsContract.InfoRow(
                     transparencyHelpTitle, transparencyHelpSummary, true));
-            rows.add(new GboardPatchesSettingsContract.SelectorRow(
-                    radiusTitle, radiusSummary, Integer.toString(strength), enabled,
-                    () -> GboardPatchesSettingsContract.showTextInputDialog(host,
-                            radiusTitle, radiusHint, Integer.toString(strength), value -> {
-                                try {
-                                    int parsed = GboardFrostedGlassSettings.sanitizeBlurStrength(
-                                            Integer.parseInt(value.trim()));
-                                    if (!GboardFrostedGlassSettings.writeBlurStrength(context, parsed)) {
-                                        Log.w(TAG, "Failed to persist frosted glass radius");
-                                    }
-                                    GboardPatchesSettingsContract.refresh(host);
-                                    requestRestart(host);
-                                } catch (NumberFormatException invalid) {
-                                    GboardPatchesSettingsContract.showMessage(host, radiusHint);
-                                }
-                            })));
+            // BOS 1.5.25: percentages are sliders now, not typed numbers.
+            // The label follows the thumb live; the value is saved on
+            // release and the keyboard picks it up when it next opens
+            // (blur strength keeps its existing restart request).
+            rows.add(new GboardPatchesSettingsContract.SliderRow(
+                    radiusTitle, radiusSummary, enabled, 0, 100, strength, "%", value -> {
+                        if (!GboardFrostedGlassSettings.writeBlurStrength(context, value)) {
+                            Log.w(TAG, "Failed to persist frosted glass radius");
+                        }
+                        GboardPatchesSettingsContract.refresh(host);
+                        requestRestart(host);
+                    }));
+            rows.add(new GboardPatchesSettingsContract.SliderRow(
+                    blurLiftTitle, blurLiftSummary, enabled, 0, 100,
+                    GboardFrostedGlassSettings.readBlurLift(preferences), "%", value -> {
+                        if (!GboardFrostedGlassSettings.writeBlurLift(context, value)) {
+                            Log.w(TAG, "Failed to persist frosted glass blur lift");
+                        }
+                        GboardPatchesSettingsContract.refresh(host);
+                    }));
             addTransparencyRows(rows, host, context, enabled, false, transparencyMode, opacity);
             addTransparencyRows(rows, host, context, enabled, true,
                     GboardFrostedGlassSettings.readKeyTransparencyMode(preferences),
@@ -185,19 +189,13 @@ public final class GboardFrostedGlassSettingsFeature
                             GboardPatchesSettingsContract.refresh(host);
                         })));
         if (GboardFrostedGlassSettings.TRANSPARENCY_MODE_CUSTOM.equals(mode)) {
-            rows.add(new GboardPatchesSettingsContract.SelectorRow(
-                    customTitle, keys ? keyOpacitySummary : opacitySummary, opacity + "%", enabled,
-                    () -> GboardPatchesSettingsContract.showTextInputDialog(host, customTitle,
-                            opacityHint, Integer.toString(opacity), value -> {
-                                try {
-                                    int parsed = Integer.parseInt(value.trim());
-                                    if (keys) GboardFrostedGlassSettings.writeKeyCustomOpacity(context, parsed);
-                                    else GboardFrostedGlassSettings.writeCustomOpacity(context, parsed);
-                                    GboardPatchesSettingsContract.refresh(host);
-                                } catch (NumberFormatException invalid) {
-                                    GboardPatchesSettingsContract.showMessage(host, opacityHint);
-                                }
-                            })));
+            rows.add(new GboardPatchesSettingsContract.SliderRow(
+                    customTitle, keys ? keyOpacitySummary : opacitySummary, enabled,
+                    0, 100, opacity, "%", value -> {
+                        if (keys) GboardFrostedGlassSettings.writeKeyCustomOpacity(context, value);
+                        else GboardFrostedGlassSettings.writeCustomOpacity(context, value);
+                        GboardPatchesSettingsContract.refresh(host);
+                    }));
         }
     }
 

@@ -356,6 +356,11 @@ public final class GboardPatchesSettingsContract {
         void accept(boolean value);
     }
 
+    /** Called once when a slider drag ends, with the final value. */
+    public interface SliderAction {
+        void accept(int value);
+    }
+
     public enum PreviewLayout {
         SIDE_BY_SIDE,
         STACKED
@@ -887,6 +892,32 @@ public final class GboardPatchesSettingsContract {
         public Runnable getAction() {
             return action;
         }
+    }
+
+    /** BOS 1.5.25: drag slider for a percentage value, instead of typing it. */
+    public static final class SliderRow extends Row {
+        private final int minValue;
+        private final int maxValue;
+        private final int value;
+        private final String valueSuffix;
+        private final SliderAction sliderAction;
+
+        public SliderRow(CharSequence title, String summary, boolean enabled,
+                int minValue, int maxValue, int value, String valueSuffix,
+                SliderAction sliderAction) {
+            super(title, summary, enabled);
+            this.minValue = Math.min(minValue, maxValue);
+            this.maxValue = Math.max(minValue, maxValue);
+            this.value = Math.max(this.minValue, Math.min(this.maxValue, value));
+            this.valueSuffix = valueSuffix == null ? "" : valueSuffix;
+            this.sliderAction = sliderAction;
+        }
+
+        public int getMinValue() { return minValue; }
+        public int getMaxValue() { return maxValue; }
+        public int getValue() { return value; }
+        public String getValueSuffix() { return valueSuffix; }
+        public SliderAction getSliderAction() { return sliderAction; }
     }
 
     public static class DetailRow extends Row {
