@@ -1231,27 +1231,31 @@ public final class GboardFrostedGlassRuntime {
                     // Glass must stay see-through: the cross-window blur
                     // behind the board is the glass, this fill is only a
                     // tint. A dense fill kills the effect entirely.
-                    int fillAlpha = scale(Math.min(150,
-                            (dark ? 34 : 78) + Math.round(blurStrength * 0.55f)));
+                    // Telegram bar body: dark = deep blue-grey translucent
+                    // pill, light = milky-white matte (not clear). Fill is
+                    // dense enough to read as a bar, light enough that the
+                    // cross-window blur still shows through it.
+                    int fillAlpha = scale(Math.min(dark ? 135 : 185,
+                            (dark ? 58 : 118) + Math.round(blurStrength * 0.55f)));
                     paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                            dark ? new int[]{Color.argb(fillAlpha, 46, 64, 82),
-                                    Color.argb(fillAlpha, 34, 48, 64),
-                                    Color.argb(fillAlpha, 26, 38, 52)}
-                                 : new int[]{Color.argb(fillAlpha, 252, 253, 255),
-                                    Color.argb(fillAlpha, 242, 246, 250),
-                                    Color.argb(fillAlpha, 224, 232, 240)},
+                            dark ? new int[]{Color.argb(fillAlpha, 52, 70, 92),
+                                    Color.argb(fillAlpha, 38, 54, 74),
+                                    Color.argb(fillAlpha, 26, 38, 56)}
+                                 : new int[]{Color.argb(fillAlpha, 253, 254, 255),
+                                    Color.argb(fillAlpha, 246, 249, 252),
+                                    Color.argb(fillAlpha, 228, 236, 244)},
                             new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
                     canvas.drawRect(rect, paint);
                     // Milky matte veil over the whole board: this is what
                     // makes it read as frosted glass instead of tinted
                     // transparency, strongest in the light theme.
                     paint.setShader(null);
-                    paint.setColor(Color.argb(scale(dark ? 8 : 30), 255, 255, 255));
+                    paint.setColor(Color.argb(scale(dark ? 10 : 42), 255, 255, 255));
                     canvas.drawRect(rect, paint);
                     // Soft sheen under the top edge, light catching the bar.
                     paint.setShader(new LinearGradient(0, rect.top, 0,
                             rect.top + rect.height() * 0.14f,
-                            Color.argb(scale(dark ? 42 : 48), 255, 255, 255),
+                            Color.argb(scale(dark ? 70 : 64), 255, 255, 255),
                             Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP));
                     canvas.drawRect(rect.left, rect.top, rect.right,
                             rect.top + rect.height() * 0.14f, paint);
@@ -1270,21 +1274,42 @@ public final class GboardFrostedGlassRuntime {
                     // a darker bend line inside it, cool/warm chromatic
                     // fringes on the sides and specular corner glints.
                     // Stronger in the dark theme, softer on matte white.
-                    float edge = 22f * density;
-                    // Cool fringe on the left edge, warm on the right.
+                    // Wide soft edge light, like colour bleeding into the
+                    // Telegram bar rim: violet-blue from the left, warm
+                    // pink from the right, bright arc along the top.
+                    // Gradients only, no lines - one rim total.
+                    float edge = 36f * density;
                     paint.setShader(new LinearGradient(rect.left, 0, rect.left + edge, 0,
-                            Color.argb(scale(dark ? 88 : 80), 150, 205, 255),
-                            Color.argb(0, 150, 205, 255), Shader.TileMode.CLAMP));
+                            new int[]{Color.argb(scale(dark ? 165 : 120), 128, 150, 255),
+                                    Color.argb(scale(dark ? 70 : 48), 150, 190, 255),
+                                    Color.argb(0, 150, 190, 255)},
+                            new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
                     canvas.drawRect(rect.left, rect.top, rect.left + edge, rect.bottom, paint);
                     paint.setShader(new LinearGradient(rect.right, 0, rect.right - edge, 0,
-                            Color.argb(scale(dark ? 72 : 64), 255, 214, 170),
-                            Color.argb(0, 255, 214, 170), Shader.TileMode.CLAMP));
+                            new int[]{Color.argb(scale(dark ? 140 : 105), 255, 170, 200),
+                                    Color.argb(scale(dark ? 58 : 40), 255, 205, 180),
+                                    Color.argb(0, 255, 205, 180)},
+                            new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
                     canvas.drawRect(rect.right - edge, rect.top, rect.right, rect.bottom, paint);
                     // Bright bend band just inside the top rim.
                     paint.setShader(new LinearGradient(0, rect.top, 0, rect.top + edge,
-                            Color.argb(scale(dark ? 130 : 120), 255, 255, 255),
-                            Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP));
+                            new int[]{Color.argb(scale(dark ? 205 : 175), 255, 255, 255),
+                                    Color.argb(scale(dark ? 85 : 65), 235, 244, 255),
+                                    Color.argb(0, 235, 244, 255)},
+                            new float[]{0f, 0.4f, 1f}, Shader.TileMode.CLAMP));
                     canvas.drawRect(rect.left, rect.top, rect.right, rect.top + edge, paint);
+                    // Corner glints where the top arc meets the sides.
+                    float glint = 90f * density;
+                    paint.setShader(new android.graphics.RadialGradient(
+                            rect.left + 18f * density, rect.top + 6f * density, glint,
+                            Color.argb(scale(dark ? 150 : 110), 200, 220, 255),
+                            Color.argb(0, 200, 220, 255), Shader.TileMode.CLAMP));
+                    canvas.drawRect(rect.left, rect.top, rect.left + glint, rect.top + glint, paint);
+                    paint.setShader(new android.graphics.RadialGradient(
+                            rect.right - 18f * density, rect.top + 6f * density, glint,
+                            Color.argb(scale(dark ? 130 : 95), 255, 220, 225),
+                            Color.argb(0, 255, 220, 225), Shader.TileMode.CLAMP));
+                    canvas.drawRect(rect.right - glint, rect.top, rect.right, rect.top + glint, paint);
                     paint.setStyle(Paint.Style.FILL);
                     paint.setShader(null);
                 } finally {
@@ -1296,13 +1321,25 @@ public final class GboardFrostedGlassRuntime {
                 rim.inset(inset, inset);
                 Path rimPath = new Path();
                 rimPath.addRoundRect(rim, radii, Path.Direction.CW);
+                // Soft glow hugging the single rim, then the crisp rim.
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(1.0f * density);
+                paint.setStrokeWidth(7f * density);
+                paint.setMaskFilter(new android.graphics.BlurMaskFilter(
+                        7f * density, android.graphics.BlurMaskFilter.Blur.NORMAL));
                 paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                        new int[]{Color.argb(scale(190), 255, 255, 255),
-                                Color.argb(scale(70), 255, 255, 255),
-                                Color.argb(scale(38), 255, 255, 255),
-                                Color.argb(scale(80), 255, 255, 255)},
+                        new int[]{Color.argb(scale(120), 210, 228, 255),
+                                Color.argb(scale(45), 170, 190, 255),
+                                Color.argb(scale(25), 170, 190, 255),
+                                Color.argb(scale(50), 190, 210, 255)},
+                        new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawPath(rimPath, paint);
+                paint.setMaskFilter(null);
+                paint.setStrokeWidth(1.2f * density);
+                paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
+                        new int[]{Color.argb(scale(240), 255, 255, 255),
+                                Color.argb(scale(110), 255, 255, 255),
+                                Color.argb(scale(55), 255, 255, 255),
+                                Color.argb(scale(110), 255, 255, 255)},
                         new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawPath(rimPath, paint);
                 paint.setShader(null);
@@ -2198,8 +2235,8 @@ public final class GboardFrostedGlassRuntime {
                         & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                         == android.content.res.Configuration.UI_MODE_NIGHT_YES;
                 int stripAlpha = Math.max(theme.getAlpha(), darkStrip ? 205 : 225);
-                int stripColor = darkStrip ? Color.argb(stripAlpha, 26, 38, 52)
-                        : Color.argb(stripAlpha, 224, 232, 240);
+                int stripColor = darkStrip ? Color.argb(stripAlpha, 26, 38, 56)
+                        : Color.argb(stripAlpha, 228, 236, 244);
                 if (tint instanceof GradientDrawable g) {
                     if (color == null || color.getDefaultColor() != stripColor) {
                         g.setColor(stripColor);

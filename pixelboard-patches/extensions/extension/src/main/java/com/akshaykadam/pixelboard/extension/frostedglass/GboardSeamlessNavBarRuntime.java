@@ -199,8 +199,8 @@ public final class GboardSeamlessNavBarRuntime {
         // Matte-dense like the board itself, so the strip never shows
         // as a separate translucent/white band under the keys.
         int matteAlpha = Math.max(alpha, dark ? 205 : 225);
-        return dark ? Color.argb(matteAlpha, 26, 38, 52)
-                : Color.argb(matteAlpha, 224, 232, 240);
+        return dark ? Color.argb(matteAlpha, 26, 38, 56)
+                : Color.argb(matteAlpha, 228, 236, 244);
     }
 
     private static int stockNav(State state) throws ReflectiveOperationException {

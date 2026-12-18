@@ -163,3 +163,15 @@ five stacked outline strokes (bend line, rim, cool line, warm line, bevel).
 cap 150), veil reduced, all outline strokes removed except one 1dp rim,
 edge light as wide soft gradients only. Local rendering only, no new
 network/clipboard/identifier code. Not device-tested.
+
+Device verdict on 1.5.4: still flat, no glass. 1.5.5 Telegram-bar redo
+per Bos video reference: dark deep blue-grey translucent body
+(58+0.55*blur, cap 135), light milky matte (118+0.55*blur, cap 185,
+veil 42); wide 36dp coloured edge light (violet-blue left, warm pink
+right), bright top bend band, corner glints, soft blurred glow hugging
+the single 1.2dp rim. Gradients only, no extra outline lines. Nav strip
+colours synced to board bottom. Honest limit unchanged: cross-window
+blur backdrop cannot be sampled, edge light imitates refraction; screen
+capture would be needed for true refraction and is not acceptable.
+Local rendering only, no new network/clipboard/identifier code or
+permissions. Not device-tested.
