@@ -2999,11 +2999,11 @@
     <string name="gboard_patches_frosted_glass_preview_title">
         <translation locale="en">Preview</translation>
     </string>
-    <string name="gboard_patches_frosted_glass_blur_lift_summary">
-        <translation locale="en">Strong frost at the top of the panel, dissolving from the A row downward. 0 is the original look.</translation>
+    <string name="gboard_patches_frosted_glass_zoned_frost_summary">
+        <translation locale="en">Frost by zones: full bar colour at the bottom, softer through the Z row, barely visible up to the A row. Off is the previous look.</translation>
     </string>
-    <string name="gboard_patches_frosted_glass_blur_lift_title">
-        <translation locale="en">Blur lift</translation>
+    <string name="gboard_patches_frosted_glass_zoned_frost_title">
+        <translation locale="en">Zoned frost</translation>
     </string>
     <string name="gboard_patches_frosted_glass_enabled_summary">
         <translation locale="en">Requires Android 12 or later and a device that supports cross-window blur.</translation>
