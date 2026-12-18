@@ -17,6 +17,10 @@ import android.graphics.drawable.DrawableWrapper;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.NinePatchDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
 import android.os.SystemClock;
@@ -1585,25 +1589,52 @@ public final class GboardFrostedGlassRuntime {
         // panel layer, so those strip fills go transparent too and the
         // panel reads as one glass with no straight rectangle edges.
         if (state.rootOnlyPanel) {
-            suppressStripRectangles(root, state);
-        } else if (!state.stripAlphas.isEmpty()) {
-            restoreAlphas(state.stripAlphas);
+            suppressStripRectangles(decor, root, state);
+        } else if (!state.stripSuppressions.isEmpty() || !state.stripElevations.isEmpty()
+                || !state.stripAlphas.isEmpty()) {
+            restoreStripSuppressions(state);
         }
         // After the loop: the body surface is discovered after the holder in DFS order.
         applyMarginTint(root, state);
     }
 
     /**
-     * BOS 1.5.14: makes untagged full-width strip fills and thin divider
-     * lines transparent in root-only custom mode. A strip is a descendant
-     * spanning at least 92% of the root width (emoji/candidate/header
-     * bands, row containers) or a thin full-width divider; keys and
-     * chips are narrower and untouched. Originals are recorded and
-     * restored when custom mode ends or the session is disabled.
+     * BOS 1.5.14/1.5.15: removes the rectangular contour of the nested
+     * keyboard containers in root-only custom mode. Bos screenshots
+     * 2026-12-18 (light theme): a solid divider line under the emoji
+     * strip (3 px, ~RGB 177,178,183 on a ~244,245,250 panel, identical
+     * over different app backgrounds) and a straight-edged outline
+     * around the strip/key area on the top, left and right. 1.5.14 only
+     * set alpha 0 on Gradient/Color backgrounds of strips up to 40% of
+     * the panel height, which left three sources untouched:
+     * (1) the stroke/border of the header/body/candidate container
+     * backgrounds - alpha does not reliably clear a GradientDrawable
+     * stroke, so the perimeter and the strip's bottom border stayed;
+     * (2) large nested containers taller than 40% of the panel (the
+     * body/holder area), whose fill step against the root margin drew
+     * the side boundaries; (3) elevation/outline shadows of those
+     * containers, plus foreground/layer/inset/ripple-background
+     * drawables the old type check skipped.
+     * Fix: for every theme surface, every descendant or ancestor
+     * container spanning at least 92% of the root width (any height)
+     * and every thin divider, swap its plain background/foreground for
+     * a clone neutralised to alpha 0 with its stroke removed, and zero
+     * its elevation/shadow. The original drawable is kept untouched
+     * and swapped back when custom mode ends, so theme mode, keys,
+     * chips and the approved bottom gradient are unchanged. In the
+     * dark theme the same contour is removed; nothing else changes.
      */
-    private static void suppressStripRectangles(View root, State state) {
+    private static void suppressStripRectangles(View decor, View root, State state) {
         if (root == null || root.getWidth() <= 0) return;
-        Drawable rootFill = opacityTarget(root.getBackground());
+        // Ancestors between the root and the decor are nested containers
+        // too; their border/fill/shadow is the same perimeter contour.
+        android.view.ViewParent parent = root.getParent();
+        while (parent instanceof View ancestor && ancestor != decor) {
+            if (ancestor.getWidth() >= root.getWidth() * 0.92f) {
+                suppressContainer(ancestor, state);
+            }
+            parent = ancestor.getParent();
+        }
         java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
         if (root instanceof android.view.ViewGroup group) {
             for (int i = 0; i < group.getChildCount(); i++) stack.push(group.getChildAt(i));
@@ -1616,23 +1647,245 @@ public final class GboardFrostedGlassRuntime {
             if (view.getVisibility() != View.VISIBLE) continue;
             int w = view.getWidth(), h = view.getHeight();
             if (w <= 0 || h <= 0) continue;
-            boolean strip = w >= root.getWidth() * 0.92f && h <= root.getHeight() * 0.40f;
-            boolean divider = w >= root.getWidth() * 0.50f && h <= 8;
-            if (!strip && !divider) continue;
-            Drawable background = opacityTarget(view.getBackground());
-            if (background == null || background == rootFill) continue;
-            if (!(background instanceof GradientDrawable)
-                    && !(background instanceof ColorDrawable)) continue;
-            if (!drawableHasFill(background, 0)) continue;
-            SurfaceAlpha saved = state.stripAlphas.get(background);
-            if (saved == null) {
-                saved = new SurfaceAlpha(background.getAlpha());
-                state.stripAlphas.put(background, saved);
+            Object rawTag = view.getTag();
+            String tag = rawTag instanceof String text ? text : null;
+            if (tag != null && (targetKinds(tag) & (TARGET_KEY | TARGET_ACTION_KEY)) != 0) {
+                continue;
             }
-            if (background.getAlpha() != 0) {
-                setSurfaceAlpha(background, 0);
-                view.invalidate();
+            boolean themeSurface = tag != null && isThemeSurfaceTag(tag)
+                    && !isRootSurfaceTag(tag);
+            boolean container = w >= root.getWidth() * 0.92f;
+            boolean divider = w >= root.getWidth() * 0.50f && h <= 16;
+            if (!themeSurface && !container && !divider) continue;
+            suppressContainer(view, state);
+        }
+    }
+
+    /** Zeroes one container's shadow and neutralises its plain drawables. */
+    private static void suppressContainer(View view, State state) {
+        if (view == state.localBlurView || view == state.chromeView) return;
+        suppressElevation(view, state);
+        suppressDrawable(view, false, state);
+        suppressDrawable(view, true, state);
+    }
+
+    private static void suppressDrawable(View view, boolean foreground, State state) {
+        Drawable current = foreground ? view.getForeground() : view.getBackground();
+        if (current == null || current instanceof ThemeBlurBackground
+                || current instanceof TelegramGlassChrome) {
+            return;
+        }
+        for (StripSuppression record : state.stripSuppressions) {
+            if (record.view.get() == view && record.foreground == foreground) {
+                if (record.replacement == current) {
+                    if (current.getAlpha() != 0) current.setAlpha(0);
+                    return;
+                }
+                break;
             }
+        }
+        if (!isPlainSurfaceDrawable(current, foreground, 0)) return;
+        Drawable clone = null;
+        try {
+            Drawable.ConstantState constant = current.getConstantState();
+            if (constant != null) clone = constant.newDrawable().mutate();
+        } catch (Throwable ignored) {
+            clone = null;
+        }
+        if (clone == null || clone == current) {
+            // No clone available: fall back to alpha 0 on the original and
+            // clear any stroke directly (restoring the alpha is exact;
+            // a cleared stroke on this rare path is not restored).
+            Drawable target = opacityTarget(current);
+            if (target == null) return;
+            if (!state.stripAlphas.containsKey(target)) {
+                state.stripAlphas.put(target, new SurfaceAlpha(target.getAlpha()));
+            }
+            neutralizeDrawable(target, 0);
+            view.invalidate();
+            return;
+        }
+        neutralizeDrawable(clone, 0);
+        state.stripSuppressions.removeIf(record ->
+                record.view.get() == view && record.foreground == foreground);
+        state.stripSuppressions.add(
+                new StripSuppression(view, foreground, current, clone));
+        if (foreground) view.setForeground(clone);
+        else view.setBackground(clone);
+        view.invalidate();
+    }
+
+    /** True for drawables that only paint a fill/border, never content. */
+    private static boolean isPlainSurfaceDrawable(Drawable drawable, boolean foreground,
+            int depth) {
+        if (drawable == null || depth > 4) return false;
+        if (drawable instanceof GradientDrawable || drawable instanceof ColorDrawable
+                || drawable instanceof ShapeDrawable
+                || drawable instanceof NinePatchDrawable
+                || drawable.getClass().getName().endsWith("MaterialShapeDrawable")) {
+            return true;
+        }
+        if (drawable instanceof LayerDrawable layers) {
+            if (layers.getNumberOfLayers() == 0) return false;
+            for (int i = 0; i < layers.getNumberOfLayers(); i++) {
+                if (!isPlainSurfaceDrawable(layers.getDrawable(i), foreground, depth + 1)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (drawable instanceof RippleDrawable ripple) {
+            // A foreground ripple is the press feedback; keep it. A
+            // background ripple's fill layer is part of the contour.
+            if (foreground) return false;
+            Drawable background = ripple.findDrawableByLayerId(android.R.id.background);
+            return background != null
+                    && isPlainSurfaceDrawable(background, foreground, depth + 1);
+        }
+        if (drawable instanceof StateListDrawable states) {
+            return isPlainSurfaceDrawable(states.getCurrent(), foreground, depth + 1);
+        }
+        if (drawable instanceof DrawableWrapper wrapper) {
+            return isPlainSurfaceDrawable(wrapper.getDrawable(), foreground, depth + 1);
+        }
+        return false;
+    }
+
+    /** Alpha 0 plus stroke removal, recursively for layered drawables. */
+    private static void neutralizeDrawable(Drawable drawable, int depth) {
+        if (drawable == null || depth > 4) return;
+        try {
+            if (drawable instanceof GradientDrawable gradient) {
+                gradient.setStroke(0, Color.TRANSPARENT);
+            } else if (drawable instanceof ShapeDrawable shape) {
+                shape.getPaint().setAlpha(0);
+            } else if (drawable.getClass().getName().endsWith("MaterialShapeDrawable")) {
+                try {
+                    drawable.getClass().getMethod("setStrokeWidth", float.class)
+                            .invoke(drawable, 0f);
+                    drawable.getClass().getMethod("setStrokeColor",
+                            android.content.res.ColorStateList.class)
+                            .invoke(drawable, (Object) null);
+                    drawable.getClass().getMethod("setFillColor",
+                            android.content.res.ColorStateList.class)
+                            .invoke(drawable, (Object) null);
+                } catch (Throwable ignored) {
+                    // Alpha 0 below still applies.
+                }
+            }
+            if (drawable instanceof LayerDrawable layers) {
+                for (int i = 0; i < layers.getNumberOfLayers(); i++) {
+                    neutralizeDrawable(layers.getDrawable(i), depth + 1);
+                }
+            } else if (drawable instanceof RippleDrawable ripple) {
+                neutralizeDrawable(
+                        ripple.findDrawableByLayerId(android.R.id.background), depth + 1);
+            } else if (drawable instanceof StateListDrawable states) {
+                neutralizeDrawable(states.getCurrent(), depth + 1);
+            } else if (drawable instanceof DrawableWrapper wrapper) {
+                neutralizeDrawable(wrapper.getDrawable(), depth + 1);
+            }
+            drawable.setAlpha(0);
+        } catch (Throwable ignored) {
+            // Decoration only; a stubborn drawable keeps its stock look.
+        }
+    }
+
+    private static void suppressElevation(View view, State state) {
+        for (ElevationRecord record : state.stripElevations) {
+            if (record.view.get() == view) {
+                if (view.getElevation() != 0f) view.setElevation(0f);
+                if (view.getTranslationZ() != 0f) view.setTranslationZ(0f);
+                return;
+            }
+        }
+        int ambient = Build.VERSION.SDK_INT >= 28
+                ? view.getOutlineAmbientShadowColor() : 0;
+        int spot = Build.VERSION.SDK_INT >= 28
+                ? view.getOutlineSpotShadowColor() : 0;
+        if (view.getElevation() == 0f && view.getTranslationZ() == 0f
+                && Color.alpha(ambient) == 0 && Color.alpha(spot) == 0) {
+            return;
+        }
+        state.stripElevations.add(new ElevationRecord(
+                view, view.getElevation(), view.getTranslationZ(), ambient, spot));
+        view.setElevation(0f);
+        view.setTranslationZ(0f);
+        if (Build.VERSION.SDK_INT >= 28) {
+            view.setOutlineAmbientShadowColor(Color.TRANSPARENT);
+            view.setOutlineSpotShadowColor(Color.TRANSPARENT);
+        }
+        view.invalidate();
+    }
+
+    /** Swaps every suppressed original back and restores shadows. */
+    private static void restoreStripSuppressions(State state) {
+        for (StripSuppression record : state.stripSuppressions) {
+            View view = record.view.get();
+            if (view == null) continue;
+            try {
+                Drawable current = record.foreground
+                        ? view.getForeground() : view.getBackground();
+                if (current == record.replacement) {
+                    if (record.foreground) view.setForeground(record.original);
+                    else view.setBackground(record.original);
+                    view.invalidate();
+                }
+            } catch (Throwable ignored) {
+                // A detached view must not block restoring the rest.
+            }
+        }
+        state.stripSuppressions.clear();
+        for (ElevationRecord record : state.stripElevations) {
+            View view = record.view.get();
+            if (view == null) continue;
+            try {
+                if (view.getElevation() == 0f && view.getTranslationZ() == 0f) {
+                    view.setElevation(record.elevation);
+                    view.setTranslationZ(record.translationZ);
+                    if (Build.VERSION.SDK_INT >= 28) {
+                        view.setOutlineAmbientShadowColor(record.ambient);
+                        view.setOutlineSpotShadowColor(record.spot);
+                    }
+                    view.invalidate();
+                }
+            } catch (Throwable ignored) {
+                // A detached view must not block restoring the rest.
+            }
+        }
+        state.stripElevations.clear();
+        restoreAlphas(state.stripAlphas);
+    }
+
+    private static final class StripSuppression {
+        final WeakReference<View> view;
+        final boolean foreground;
+        final Drawable original;
+        final Drawable replacement;
+
+        StripSuppression(View view, boolean foreground, Drawable original,
+                Drawable replacement) {
+            this.view = new WeakReference<>(view);
+            this.foreground = foreground;
+            this.original = original;
+            this.replacement = replacement;
+        }
+    }
+
+    private static final class ElevationRecord {
+        final WeakReference<View> view;
+        final float elevation;
+        final float translationZ;
+        final int ambient;
+        final int spot;
+
+        ElevationRecord(View view, float elevation, float translationZ,
+                int ambient, int spot) {
+            this.view = new WeakReference<>(view);
+            this.elevation = elevation;
+            this.translationZ = translationZ;
+            this.ambient = ambient;
+            this.spot = spot;
         }
     }
 
@@ -2176,7 +2429,7 @@ public final class GboardFrostedGlassRuntime {
         state.navigation.clear();
         state.navigationJoined = false;
         restoreAlphas(state.originalSurfaceAlphas);
-        restoreAlphas(state.stripAlphas);
+        restoreStripSuppressions(state);
         if (state.localBlurView != null && state.localBlurDrawable != null) {
             cleanupStep(() -> {
                 if (state.localBlurView.getBackground() == state.localCombinedBackground)
@@ -2575,6 +2828,8 @@ public final class GboardFrostedGlassRuntime {
         final Map<Drawable, SurfaceAlpha> originalSurfaceAlphas = new IdentityHashMap<>();
         final Map<Drawable, SurfaceAlpha> originalKeyAlphas = new IdentityHashMap<>();
         final Map<Drawable, SurfaceAlpha> stripAlphas = new IdentityHashMap<>();
+        final List<StripSuppression> stripSuppressions = new ArrayList<>();
+        final List<ElevationRecord> stripElevations = new ArrayList<>();
         WeakReference<View> holder;
         MarginTint margin;
         final Rect holderRect = new Rect();
