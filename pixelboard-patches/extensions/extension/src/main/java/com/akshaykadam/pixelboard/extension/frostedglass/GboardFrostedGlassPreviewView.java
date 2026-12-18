@@ -191,23 +191,31 @@ public final class GboardFrostedGlassPreviewView extends View {
                 float dissolveEnd = plateau + 0.37f;
                 float panelHeight = height - panelTop;
                 float veilBottom = panelTop + panelHeight * dissolveEnd;
+                // BOS 1.5.28: frost front rises bottom-up with the
+                // slider (same as runtime drawBlurLiftVeil).
+                float front = plateau * (1f - liftFraction);
+                float veilTop = panelTop + panelHeight * front;
                 int r = dark ? 58 : 255, g = dark ? 76 : 255, b = dark ? 96 : 255;
                 int[] veilColors = new int[samples];
                 float[] veilStops = new float[samples];
                 for (int i = 0; i < samples; i++) {
                     float t = i / (float) (samples - 1);
-                    float y = t * dissolveEnd;
+                    float y = front + t * (dissolveEnd - front);
                     float a = 1f;
+                    if (y < front + 0.08f) {
+                        float u = Math.max(0f, (y - front) / 0.08f);
+                        a = u * u * (3f - 2f * u);
+                    }
                     if (y > plateau) {
                         float u = (y - plateau) / (dissolveEnd - plateau);
-                        a = 1f - u * u * (3f - 2f * u);
+                        a *= 1f - u * u * (3f - 2f * u);
                     }
                     veilColors[i] = Color.argb(Math.round(topAlpha * a), r, g, b);
                     veilStops[i] = t;
                 }
-                paint.setShader(new LinearGradient(0, panelTop, 0, veilBottom,
+                paint.setShader(new LinearGradient(0, veilTop, 0, veilBottom,
                         veilColors, veilStops, Shader.TileMode.CLAMP));
-                canvas.drawRect(0, panelTop, width, veilBottom, paint);
+                canvas.drawRect(0, veilTop, width, veilBottom, paint);
                 paint.setShader(null);
             }
         }
