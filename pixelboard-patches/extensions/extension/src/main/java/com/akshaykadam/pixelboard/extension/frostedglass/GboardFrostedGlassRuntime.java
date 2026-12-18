@@ -1625,7 +1625,17 @@ public final class GboardFrostedGlassRuntime {
         private Bitmap pictureFrost(RectF fillRect, boolean dark, int fillAlpha) {
             int w = Math.max(2, Math.round(fillRect.width()) / 2);
             int h = Math.max(2, Math.round(fillRect.height()) / 2);
-            int topAlpha = panelAlpha >= 0 ? panelAlpha : fillAlpha;
+            // BOS 1.5.33: top alpha must stay transparent whatever
+            // the slider says. 1.5.32 used the slider alpha 1:1, so
+            // dumps 2026-12-18 19:35-19:39 show pictureTopAlpha
+            // 176->255: at Custom transparency 0 the whole top was
+            // opaque frost, at 100 fully transparent - Bos: "either
+            // fully transparent or frosted on top". Now the top is
+            // 30% of the slider alpha, capped at 76/255, and the
+            // frost grows from the A-row top to full bar density at
+            // the bottom regardless of the slider.
+            int topAlpha = Math.min(76, Math.round(
+                    (panelAlpha >= 0 ? panelAlpha : fillAlpha) * 0.30f));
             long key = ((long) w << 42) ^ ((long) h << 21)
                     ^ ((long) topAlpha << 9) ^ ((long) blurStrength << 1)
                     ^ (dark ? 1L : 0L);
@@ -1647,21 +1657,16 @@ public final class GboardFrostedGlassRuntime {
                 if (tt > 1f) tt = 1f;
                 float s = tt * tt * (3f - 2f * tt);
                 float baseAlpha = topAlpha + (OPAQUE - topAlpha) * s;
-                // Grain only inside the frost: none above the A row,
-                // strongest mid-frost, none in the full bar strip.
-                // Blur strength slider scales it.
-                float grainAmp = 22f * (0.4f + blurStrength / 70f)
-                        * (float) Math.sin(Math.PI * Math.min(1f, s * 1.12f));
+                // BOS 1.5.33: no grain. The signed noise subtracted
+                // alpha mid-frost (amp up to ~39 at blurStrength 97
+                // in Bos's dump), leaving transparent spots in the
+                // middle. One clean monotonic gradient picture.
+                int alpha = Math.round(baseAlpha);
                 int r = Math.round(topR + (botR - topR) * s);
                 int g = Math.round(topG + (botG - topG) * s);
                 int b = Math.round(topB + (botB - topB) * s);
-                for (int x = 0; x < w; x++) {
-                    float noise = frostNoise(x, y);
-                    int alpha = Math.round(baseAlpha + noise * grainAmp);
-                    if (alpha < 0) alpha = 0;
-                    if (alpha > OPAQUE) alpha = OPAQUE;
-                    pixels[y * w + x] = Color.argb(alpha, r, g, b);
-                }
+                int pixel = Color.argb(alpha, r, g, b);
+                for (int x = 0; x < w; x++) pixels[y * w + x] = pixel;
             }
             Bitmap next = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888);
             pictureBitmap = next;
@@ -2628,7 +2633,8 @@ public final class GboardFrostedGlassRuntime {
                 .append(" rootThemeAlpha=")
                 .append(state.zonedFrost && state.rootOnlyPanel ? 0
                         : panelAlpha(Math.max(0, state.customOpacity)))
-                .append(" pictureTopAlpha=").append(state.customOpacity)
+                .append(" pictureTopAlpha=").append(state.customOpacity >= 0
+                        ? Math.min(76, Math.round(state.customOpacity * 0.30f)) : -1)
                 .append('\n');
         out.append("pass=").append(state.pass)
                 .append(" heavyPasses=").append(state.heavyPasses)
