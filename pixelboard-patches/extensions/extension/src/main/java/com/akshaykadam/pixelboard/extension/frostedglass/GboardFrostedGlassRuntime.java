@@ -1694,34 +1694,37 @@ public final class GboardFrostedGlassRuntime {
             // sampled densely: no stripe, no rectangle. Toggle off
             // = exact approved gradient (flat to 0.52, smoothstep
             // to full at 0.93).
-            // BOS 1.5.38 (Bos clarification 2026-12-18 20:50,
-            // reference screenshot 20:43): one frosted matte-glass
-            // material. The bottom is the most frosted (solid
-            // measured bar colour from 0.93, no strip line - the
-            // outline has no bottom segment since 1.5.36) and the
-            // frost rises GRADUALLY from the bottom up to the
-            // middle of the F letter (home row, 0.515 of panel
-            // height in Bos's dumps), easing into the reference
-            // top above it: chat text faintly shows through the
-            // header/Q row exactly as in the reference, bounded by
-            // the 1.5.37 top floor so it never looks transparent
-            // on white screens. 1.5.35-1.5.37 compressed the whole
-            // rise into 0.42-0.515 (s 0 -> 0.88), which reads as a
-            // transition band, not a gradual material; the anchors
-            // below spread the same total rise over the whole
-            // panel (s=0.80 at mid-F, effective alpha ~246 at
-            // Bos's slider values rootThemeAlpha=144/
-            // chromeTopAlpha floored 155, background contribution
-            // ~3% - clearly matte frosted at mid-F, ~211 at the
-            // top as in the reference). Static cached gradient,
-            // smoothstep between anchors sampled at 48 stops: no
+            // BOS 1.5.39 FINAL zones (Bos 2026-12-18 20:53,
+            // replaces the 1.5.38 rise-to-F curve; reference
+            // screenshot 20:43): (1) from the bottom bar up to
+            // the middle of the spacebar (0.902 of panel height,
+            // spacebar row y634-789 of 789 in Bos's dumps) the
+            // panel is exactly the solid measured bar colour at
+            // full alpha - one whole piece with the bottom bar,
+            // no strip line (outline has no bottom segment since
+            // 1.5.36); (2) above that, matte frosted glass
+            // dissipating gradually upward to the middle of the
+            // Phi (Russian) / A (English) letter (home row,
+            // 0.515): s=0.98 at the spacebar-row top, 0.92 at
+            // mid-Z row, 0.78 at the home-row bottom, 0.55 at
+            // mid-Phi/A (effective alpha ~235 at Bos's slider
+            // values rootThemeAlpha=144/chrome floored 155 -
+            // clearly matte, background only ~8%); (3) above
+            // that row the reference top exactly as in the
+            // screenshot: s eases 0.25 at the home-row top,
+            // 0.08 mid-Q row, 0 at the top (effective ~211,
+            // chat text faintly shows through, bounded by the
+            // 1.5.37 floor so it never looks transparent on
+            // white contacts/search). One static cached
+            // smoothstep gradient sampled at 48 stops: no
             // animation, no per-frame work, nothing flickers or
             // shifts while scrolling/typing, identical alphas on
-            // every screen/app (only the background behind the
-            // translucent top differs, as the identical dumps
-            // proved). Toggle off = exact approved gradient.
+            // every screen/app (identical dumps 20:41 proved
+            // only the background behind the translucent top
+            // changed the look; opacity-only, no real blur on
+            // ColorOS). Toggle off = exact approved gradient.
             float[] anchorY = zonedFrost
-                    ? new float[]{0f, 0.20f, 0.32f, 0.42f, 0.515f, 0.65f, 0.79f, 0.93f, 1f}
+                    ? new float[]{0f, 0.32f, 0.42f, 0.515f, 0.611f, 0.707f, 0.803f, 0.902f, 1f}
                     : new float[]{0f, 0.52f, 0.93f, 1f};
             // BOS 1.5.35: 1.5.34 s=0.35 at mid-A was invisible in
             // Bos's dumps/screenshots 2026-12-18 20:35-20:36
@@ -1737,7 +1740,7 @@ public final class GboardFrostedGlassRuntime {
             // top never goes fully transparent. One smoothstep
             // transition, static gradient, no stripe/rectangle.
             float[] anchorS = zonedFrost
-                    ? new float[]{0f, 0.03f, 0.16f, 0.42f, 0.80f, 0.92f, 0.98f, 1f, 1f}
+                    ? new float[]{0f, 0.08f, 0.25f, 0.55f, 0.78f, 0.92f, 0.98f, 1f, 1f}
                     : new float[]{0f, 0f, 1f, 1f};
             int samples = 48;
             int[] colors = new int[samples];
@@ -2640,7 +2643,7 @@ public final class GboardFrostedGlassRuntime {
                 .append(canUseBackgroundBlur(root.getContext()))
                 .append('\n');
         out.append("raisedFrost=").append(state.zonedFrost)
-                .append(" frostGradual=true frostMidFY=0.515 frostMidFS=0.80 frostFullY=0.93")
+                .append(" frostZones=solidTo0.902,matteTo0.515 frostMidPhiAS=0.55")
                 .append(" rootThemeAlpha=")
                 .append(panelAlpha(Math.max(0, state.customOpacity)))
                 .append(" chromeTopAlpha=")
