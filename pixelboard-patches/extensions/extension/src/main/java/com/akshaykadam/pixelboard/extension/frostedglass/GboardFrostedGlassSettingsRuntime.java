@@ -98,6 +98,14 @@ public final class GboardFrostedGlassSettingsRuntime {
         return -1;
     }
 
+    public static boolean voiceStripFrameless() {
+        try {
+            return GboardFrostedGlassSettings.readVoiceStripFrameless(prefs());
+        } catch (Throwable ignored) {
+            return GboardFrostedGlassSettings.DEFAULT_VOICE_STRIP_FRAMELESS;
+        }
+    }
+
     public static boolean isSeamlessNavBarEnabled() {
         try {
             SharedPreferences p = prefs();
