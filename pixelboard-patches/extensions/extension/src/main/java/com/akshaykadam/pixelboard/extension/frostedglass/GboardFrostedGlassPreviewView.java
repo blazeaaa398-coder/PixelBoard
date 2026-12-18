@@ -18,7 +18,7 @@ import android.view.View;
  * the runtime chrome: flat fill density from blur strength, the
  * approved bottom density gradient to the measured navigation-bar
  * colour (light 237,237,247 / dark 23,26,31, held from the spacebar
- * row), the Blur lift frost veil (plateau, then smoothstep dissolve),
+ * row), the zoned frost profile,
  * custom panel transparency over a sample chat backdrop, and custom
  * key transparency on the keycaps. It is a miniature, not the real
  * compositor blur: backdrop softness is simulated by fading the
@@ -29,7 +29,7 @@ public final class GboardFrostedGlassPreviewView extends View {
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
     private int blurStrength = GboardFrostedGlassSettings.DEFAULT_BLUR_STRENGTH;
-    private int blurLift = GboardFrostedGlassSettings.DEFAULT_BLUR_LIFT;
+    private boolean zonedFrost = GboardFrostedGlassSettings.DEFAULT_ZONED_FROST;
     /** Panel transparency 0-100, or -1 when the theme drives it. */
     private int transparency = -1;
     /** Key transparency 0-100, or -1 when the theme drives it. */
@@ -47,8 +47,8 @@ public final class GboardFrostedGlassPreviewView extends View {
         invalidate();
     }
 
-    public void setBlurLift(int value) {
-        blurLift = clamp(value);
+    public void setZonedFrost(boolean value) {
+        zonedFrost = value;
         invalidate();
     }
 
@@ -140,7 +140,7 @@ public final class GboardFrostedGlassPreviewView extends View {
         }
     }
 
-    /** Panel fill: custom alpha base, chrome gradient, Blur lift veil. */
+    /** Panel fill: custom alpha base, chrome gradient, zoned frost. */
     private void drawPanel(Canvas canvas, int width, int height,
             float density, boolean dark) {
         float panelTop = height * 0.16f;
@@ -160,58 +160,40 @@ public final class GboardFrostedGlassPreviewView extends View {
         int fillAlpha = (dark ? 64 : 84) + Math.round(blurStrength * 0.55f);
         int topR = dark ? 34 : 246, topG = dark ? 48 : 249, topB = dark ? 64 : 252;
         int botR = dark ? 23 : 237, botG = dark ? 26 : 237, botB = dark ? 31 : 247;
-        int samples = 24;
-        int[] colors = new int[samples + 2];
-        float[] stops = new float[samples + 2];
-        colors[0] = Color.argb(fillAlpha, topR, topG, topB);
-        stops[0] = 0f;
+        float[] anchorY = zonedFrost
+                ? new float[]{0f, 0.40f, 0.52f, 0.59f, 0.73f, 0.79f, 0.90f, 1f}
+                : new float[]{0f, 0.52f, 0.93f, 1f};
+        float[] anchorS = zonedFrost
+                ? new float[]{0f, 0f, 0.08f, 0.18f, 0.38f, 0.62f, 1f, 1f}
+                : new float[]{0f, 0f, 1f, 1f};
+        int samples = 48;
+        int[] colors = new int[samples];
+        float[] stops = new float[samples];
         for (int i = 0; i < samples; i++) {
-            float t = i / (float) (samples - 1);
-            float s = t * t * (3f - 2f * t);
-            colors[i + 1] = Color.argb(
+            float y = i / (float) (samples - 1);
+            float s = 0f;
+            for (int a = 1; a < anchorY.length; a++) {
+                if (y <= anchorY[a]) {
+                    float span = anchorY[a] - anchorY[a - 1];
+                    float tt = span <= 0f ? 1f : (y - anchorY[a - 1]) / span;
+                    float smooth = tt * tt * (3f - 2f * tt);
+                    s = anchorS[a - 1] + (anchorS[a] - anchorS[a - 1]) * smooth;
+                    break;
+                }
+                s = anchorS[a];
+            }
+            colors[i] = Color.argb(
                     Math.round(fillAlpha + (255 - fillAlpha) * s),
                     Math.round(topR + (botR - topR) * s),
                     Math.round(topG + (botG - topG) * s),
                     Math.round(topB + (botB - topB) * s));
-            stops[i + 1] = 0.52f + (0.93f - 0.52f) * t;
+            stops[i] = y;
         }
-        colors[samples + 1] = Color.argb(255, botR, botG, botB);
-        stops[samples + 1] = 1f;
         paint.setShader(new LinearGradient(0, panelTop, 0, height,
                 colors, stops, Shader.TileMode.CLAMP));
         canvas.drawRect(0, panelTop, width, height, paint);
         paint.setShader(null);
 
-        // Blur lift veil: multilayer profile, same as runtime. 0 = none.
-        if (blurLift > 0) {
-            float f = blurLift / 100f;
-            int topAlpha = Math.round(96f * f);
-            if (topAlpha > 0) {
-                float coverage = 0.25f + 0.75f * f;
-                float panelHeight = height - panelTop;
-                float veilBottom = panelTop + panelHeight * coverage;
-                int r = dark ? 58 : 255, g = dark ? 76 : 255, b = dark ? 96 : 255;
-                int veilSamples = 32;
-                int[] veilColors = new int[veilSamples];
-                float[] veilStops = new float[veilSamples];
-                for (int i = 0; i < veilSamples; i++) {
-                    float t = i / (float) (veilSamples - 1);
-                    float y = t * coverage;
-                    float u = Math.max(0f, 1f - t);
-                    double layer = 0.50 * Math.pow(u, 1.4)
-                            + 0.32 * Math.pow(u, 3.0)
-                            + 0.18 * Math.pow(u, 6.0);
-                    double baseLayer = 0.20 * f * f * (1.0 - 0.55 * y);
-                    double a = Math.min(1.0, layer + baseLayer);
-                    veilColors[i] = Color.argb(Math.round(topAlpha * (float) a), r, g, b);
-                    veilStops[i] = t;
-                }
-                paint.setShader(new LinearGradient(0, panelTop, 0, veilBottom,
-                        veilColors, veilStops, Shader.TileMode.CLAMP));
-                canvas.drawRect(0, panelTop, width, veilBottom, paint);
-                paint.setShader(null);
-            }
-        }
     }
 
     private void drawKeys(Canvas canvas, int width, int height,
