@@ -1578,8 +1578,62 @@ public final class GboardFrostedGlassRuntime {
                 applySurfaceOpacity(view, target.tag, customOpacity, state);
             }
         }
+        // BOS 1.5.14: untagged full-width strip backgrounds (emoji strip,
+        // candidate strip, dividers) painted white rectangles with sharp
+        // straight edges over the single glass panel (Bos screenshot
+        // 2026-12-18). In root-only custom mode the root is the only
+        // panel layer, so those strip fills go transparent too and the
+        // panel reads as one glass with no straight rectangle edges.
+        if (state.rootOnlyPanel) {
+            suppressStripRectangles(root, state);
+        } else if (!state.stripAlphas.isEmpty()) {
+            restoreAlphas(state.stripAlphas);
+        }
         // After the loop: the body surface is discovered after the holder in DFS order.
         applyMarginTint(root, state);
+    }
+
+    /**
+     * BOS 1.5.14: makes untagged full-width strip fills and thin divider
+     * lines transparent in root-only custom mode. A strip is a descendant
+     * spanning at least 92% of the root width (emoji/candidate/header
+     * bands, row containers) or a thin full-width divider; keys and
+     * chips are narrower and untouched. Originals are recorded and
+     * restored when custom mode ends or the session is disabled.
+     */
+    private static void suppressStripRectangles(View root, State state) {
+        if (root == null || root.getWidth() <= 0) return;
+        Drawable rootFill = opacityTarget(root.getBackground());
+        java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
+        if (root instanceof android.view.ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) stack.push(group.getChildAt(i));
+        }
+        while (!stack.isEmpty()) {
+            View view = stack.pop();
+            if (view instanceof android.view.ViewGroup group) {
+                for (int i = 0; i < group.getChildCount(); i++) stack.push(group.getChildAt(i));
+            }
+            if (view.getVisibility() != View.VISIBLE) continue;
+            int w = view.getWidth(), h = view.getHeight();
+            if (w <= 0 || h <= 0) continue;
+            boolean strip = w >= root.getWidth() * 0.92f && h <= root.getHeight() * 0.40f;
+            boolean divider = w >= root.getWidth() * 0.50f && h <= 8;
+            if (!strip && !divider) continue;
+            Drawable background = opacityTarget(view.getBackground());
+            if (background == null || background == rootFill) continue;
+            if (!(background instanceof GradientDrawable)
+                    && !(background instanceof ColorDrawable)) continue;
+            if (!drawableHasFill(background, 0)) continue;
+            SurfaceAlpha saved = state.stripAlphas.get(background);
+            if (saved == null) {
+                saved = new SurfaceAlpha(background.getAlpha());
+                state.stripAlphas.put(background, saved);
+            }
+            if (background.getAlpha() != 0) {
+                setSurfaceAlpha(background, 0);
+                view.invalidate();
+            }
+        }
     }
 
     /**
@@ -2107,6 +2161,9 @@ public final class GboardFrostedGlassRuntime {
                 || tag.contains(".keyboard-header-area")
                 || tag.contains(".keyboard-body-area")
                 || tag.startsWith(".candidates-area")
+                || tag.contains(".keyboard-footer-area")
+                || tag.contains(".expression-area")
+                || tag.contains(".emoji-area")
                 // Bottom navigation bar of the emoji / GIF / sticker pages.
                 || tag.equals(".navbar.for-expression-footer")
                 || tag.startsWith(".navbar.for-expression-footer.");
@@ -2119,6 +2176,7 @@ public final class GboardFrostedGlassRuntime {
         state.navigation.clear();
         state.navigationJoined = false;
         restoreAlphas(state.originalSurfaceAlphas);
+        restoreAlphas(state.stripAlphas);
         if (state.localBlurView != null && state.localBlurDrawable != null) {
             cleanupStep(() -> {
                 if (state.localBlurView.getBackground() == state.localCombinedBackground)
@@ -2516,6 +2574,7 @@ public final class GboardFrostedGlassRuntime {
         View observedDecor;
         final Map<Drawable, SurfaceAlpha> originalSurfaceAlphas = new IdentityHashMap<>();
         final Map<Drawable, SurfaceAlpha> originalKeyAlphas = new IdentityHashMap<>();
+        final Map<Drawable, SurfaceAlpha> stripAlphas = new IdentityHashMap<>();
         WeakReference<View> holder;
         MarginTint margin;
         final Rect holderRect = new Rect();
