@@ -3849,6 +3849,16 @@ public final class GboardFrostedGlassRuntime {
                         restoreVoiceStrip(state);
                         return;
                     }
+                    // BOS 1.5.51: View.setBackground() cleared the
+                    // original drawable's callback when the wrapper
+                    // was installed (see below); keep it re-attached
+                    // so every animation frame invalidates the view.
+                    if (state.voiceStripOriginal != null
+                            && state.voiceStripOriginal.getCallback()
+                                    != state.voiceStripWrapper) {
+                        state.voiceStripOriginal.setCallback(
+                                state.voiceStripWrapper);
+                    }
                     updateVoiceStripGeometry(root, wrapped, state);
                     return;
                 }
@@ -3879,7 +3889,20 @@ public final class GboardFrostedGlassRuntime {
             state.voiceStripWrapper = wrapper;
             installVoiceStripClips(root, candidate, state);
             updateVoiceStripGeometry(root, candidate, state);
+            boolean wasRunning = wrapper.isRunning();
             candidate.setBackground(wrapper);
+            // BOS 1.5.51 freeze fix (Bos 2026-12-18 23:45: animation
+            // freezes, not like before): View.setBackground() treats
+            // the strip drawable as the outgoing background and calls
+            // setCallback(null) + unscheduleDrawable() on it, wiping
+            // the callback the wrapper constructor had just installed.
+            // The sound animation kept running inside the drawable but
+            // its invalidateSelf() reached nobody, so the strip only
+            // redrew when something else invalidated the keyboard.
+            // Re-attach the callback after the swap and resume the
+            // animation if the swap stopped it.
+            background.setCallback(wrapper);
+            if (wasRunning && !wrapper.isRunning()) wrapper.start();
             candidate.invalidate();
         } catch (Throwable ignored) {
             // Decoration only; a failure leaves the stock strip.
@@ -3991,7 +4014,13 @@ public final class GboardFrostedGlassRuntime {
         if (view != null && state.voiceStripWrapper != null
                 && view.getBackground() == state.voiceStripWrapper) {
             try {
+                boolean wasRunning = state.voiceStripWrapper.isRunning();
                 view.setBackground(state.voiceStripOriginal);
+                if (wasRunning && state.voiceStripOriginal
+                        instanceof android.graphics.drawable.Animatable a
+                        && !a.isRunning()) {
+                    a.start();
+                }
                 view.invalidate();
             } catch (Throwable ignored) {
                 // The next Gboard background swap clears it anyway.
@@ -4028,10 +4057,27 @@ public final class GboardFrostedGlassRuntime {
      * animation and its callback are untouched apart from bounds.
      */
     private static final class VoiceStripDrawable extends Drawable
-            implements Drawable.Callback, android.graphics.drawable.Animatable {
+            implements Drawable.Callback,
+            android.graphics.drawable.Animatable2 {
+        private static final int[] SIDE_COLORS = {0x00000000, 0x46000000,
+                0xaa000000, 0xff000000, 0xff000000, 0xaa000000,
+                0x46000000, 0x00000000};
+        private static final float[] SIDE_STOPS = {0f, 0.08f, 0.16f,
+                0.27f, 0.73f, 0.84f, 0.92f, 1f};
+        private static final int[] VERTICAL_COLORS = {0x00000000,
+                0x5a000000, 0xc8000000, 0xff000000, 0xff000000,
+                0x00000000};
+        private static final float[] VERTICAL_STOPS = {0f, 0.14f, 0.28f,
+                0.42f, 0.94f, 1f};
+
         private final Drawable original;
         private final Paint maskPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF expanded = new RectF();
+        private final RectF drawRect = new RectF();
+        private final Rect desiredBounds = new Rect();
+        private Shader sideMask;
+        private Shader verticalMask;
+        private final RectF maskRect = new RectF();
         private int alpha = 255;
 
         VoiceStripDrawable(Drawable original) {
@@ -4045,6 +4091,8 @@ public final class GboardFrostedGlassRuntime {
             if (expanded.left == left && expanded.right == right) return;
             expanded.left = left;
             expanded.right = right;
+            sideMask = null;
+            verticalMask = null;
             invalidateSelf();
         }
 
@@ -4057,32 +4105,37 @@ public final class GboardFrostedGlassRuntime {
                     ? expanded.right : bounds.right;
             float top = bounds.top;
             float bottom = bounds.bottom;
-            RectF rect = new RectF(left, top, right, bottom);
-            int layer = canvas.saveLayer(rect, null);
-            original.setBounds(Math.round(left), Math.round(top),
+            drawRect.set(left, top, right, bottom);
+            if (sideMask == null || verticalMask == null
+                    || !maskRect.equals(drawRect)) {
+                maskRect.set(drawRect);
+                // Sides: full strength only in the middle, dissipating
+                // across the X/chevron and check button zones to
+                // nothing at the panel edges. Top frame line and
+                // corners fade in; the glow at the bottom keeps full
+                // strength and only the last sliver (the bottom frame
+                // edge) fades out. Cached per geometry: rebuilding
+                // these every animation frame was pure churn.
+                sideMask = new LinearGradient(left, top, right, top,
+                        SIDE_COLORS, SIDE_STOPS, Shader.TileMode.CLAMP);
+                verticalMask = new LinearGradient(left, top, left, bottom,
+                        VERTICAL_COLORS, VERTICAL_STOPS,
+                        Shader.TileMode.CLAMP);
+            }
+            desiredBounds.set(Math.round(left), Math.round(top),
                     Math.round(right), Math.round(bottom));
-            original.setAlpha(alpha);
+            if (!desiredBounds.equals(original.getBounds())) {
+                original.setBounds(desiredBounds);
+            }
+            // Wrapper alpha rides on the layer; the original drawable's
+            // own alpha is never touched, so its animation state and
+            // invalidation behaviour stay exactly stock.
+            int layer = canvas.saveLayerAlpha(drawRect, alpha);
             original.draw(canvas);
-            // Sides: full strength only in the middle, dissipating
-            // across the X/chevron and check button zones to nothing
-            // at the panel edges.
-            maskPaint.setShader(new LinearGradient(left, top, right, top,
-                    new int[]{0x00000000, 0x46000000, 0xaa000000,
-                            0xff000000, 0xff000000, 0xaa000000,
-                            0x46000000, 0x00000000},
-                    new float[]{0f, 0.08f, 0.16f, 0.27f, 0.73f, 0.84f,
-                            0.92f, 1f},
-                    Shader.TileMode.CLAMP));
-            canvas.drawRect(rect, maskPaint);
-            // Top frame line and corners fade in; the glow at the
-            // bottom keeps full strength and only the last sliver
-            // (the bottom frame edge) fades out.
-            maskPaint.setShader(new LinearGradient(left, top, left, bottom,
-                    new int[]{0x00000000, 0x5a000000, 0xc8000000,
-                            0xff000000, 0xff000000, 0x00000000},
-                    new float[]{0f, 0.14f, 0.28f, 0.42f, 0.94f, 1f},
-                    Shader.TileMode.CLAMP));
-            canvas.drawRect(rect, maskPaint);
+            maskPaint.setShader(sideMask);
+            canvas.drawRect(drawRect, maskPaint);
+            maskPaint.setShader(verticalMask);
+            canvas.drawRect(drawRect, maskPaint);
             maskPaint.setShader(null);
             canvas.restoreToCount(layer);
         }
@@ -4106,6 +4159,32 @@ public final class GboardFrostedGlassRuntime {
                     && a.isRunning();
         }
 
+        @Override public void registerAnimationCallback(
+                AnimationCallback callback) {
+            if (original
+                    instanceof android.graphics.drawable.Animatable2 a) {
+                a.registerAnimationCallback(callback);
+            }
+        }
+
+        @Override public boolean unregisterAnimationCallback(
+                AnimationCallback callback) {
+            return original
+                    instanceof android.graphics.drawable.Animatable2 a
+                    && a.unregisterAnimationCallback(callback);
+        }
+
+        @Override public void clearAnimationCallbacks() {
+            if (original
+                    instanceof android.graphics.drawable.Animatable2 a) {
+                a.clearAnimationCallbacks();
+            }
+        }
+
+        @Override public void jumpToCurrentState() {
+            original.jumpToCurrentState();
+        }
+
         @Override public void invalidateDrawable(Drawable who) {
             invalidateSelf();
         }
@@ -4123,8 +4202,8 @@ public final class GboardFrostedGlassRuntime {
         }
 
         @Override public void setAlpha(int alpha) {
+            if (this.alpha == alpha) return;
             this.alpha = alpha;
-            original.setAlpha(alpha);
             invalidateSelf();
         }
 
@@ -4167,8 +4246,10 @@ public final class GboardFrostedGlassRuntime {
         }
 
         @Override public boolean setVisible(boolean visible, boolean restart) {
+            boolean wasRunning = isRunning();
             boolean changed = super.setVisible(visible, restart);
             original.setVisible(visible, restart);
+            if (visible && wasRunning && !isRunning()) start();
             return changed;
         }
 
