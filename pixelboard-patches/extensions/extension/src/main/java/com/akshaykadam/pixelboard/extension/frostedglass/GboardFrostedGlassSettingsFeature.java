@@ -30,8 +30,8 @@ public final class GboardFrostedGlassSettingsFeature
     private final String transparencyHelpSummary;
     private final String radiusTitle;
     private final String radiusSummary;
-    private final String blurLiftTitle;
-    private final String blurLiftSummary;
+    private final String zonedFrostTitle;
+    private final String zonedFrostSummary;
     private final String transparencyTitle;
     private final String transparencySummary;
     private final String transparencyTheme;
@@ -60,8 +60,8 @@ public final class GboardFrostedGlassSettingsFeature
         transparencyHelpSummary = text(context, R.string.gboard_patches_frosted_glass_transparency_help_summary);
         radiusTitle = text(context, R.string.gboard_patches_frosted_glass_radius_title);
         radiusSummary = text(context, R.string.gboard_patches_frosted_glass_radius_summary);
-        blurLiftTitle = text(context, R.string.gboard_patches_frosted_glass_blur_lift_title);
-        blurLiftSummary = text(context, R.string.gboard_patches_frosted_glass_blur_lift_summary);
+        zonedFrostTitle = text(context, R.string.gboard_patches_frosted_glass_zoned_frost_title);
+        zonedFrostSummary = text(context, R.string.gboard_patches_frosted_glass_zoned_frost_summary);
         transparencyTitle = text(context, R.string.gboard_patches_frosted_glass_transparency_title);
         transparencySummary = text(context, R.string.gboard_patches_frosted_glass_transparency_summary);
         transparencyTheme = text(context, R.string.gboard_patches_frosted_glass_transparency_theme);
@@ -138,13 +138,13 @@ public final class GboardFrostedGlassSettingsFeature
                     .TRANSPARENCY_MODE_CUSTOM.equals(
                             GboardFrostedGlassSettings.readKeyTransparencyMode(preferences))
                     ? GboardFrostedGlassSettings.readKeyCustomOpacity(preferences) : -1;
-            int previewLift = GboardFrostedGlassSettings.readBlurLift(preferences);
+            boolean previewZoned = GboardFrostedGlassSettings.readZonedFrost(preferences);
             rows.add(new GboardPatchesSettingsContract.CustomViewRow(
                     previewTitle, previewSummary, enabled, previewContext -> {
                         GboardFrostedGlassPreviewView preview =
                                 new GboardFrostedGlassPreviewView(previewContext);
                         preview.setBlurStrength(strength);
-                        preview.setBlurLift(previewLift);
+                        preview.setZonedFrost(previewZoned);
                         preview.setTransparency(previewTransparency);
                         preview.setKeyTransparency(previewKeyTransparency);
                         previewRef.set(preview);
@@ -165,16 +165,15 @@ public final class GboardFrostedGlassSettingsFeature
                         GboardFrostedGlassPreviewView preview = previewRef.get();
                         if (preview != null) preview.setBlurStrength(value);
                     }));
-            rows.add(new GboardPatchesSettingsContract.SliderRow(
-                    blurLiftTitle, blurLiftSummary, enabled, 0, 100,
-                    previewLift, "%", value -> {
-                        if (!GboardFrostedGlassSettings.writeBlurLift(context, value)) {
-                            Log.w(TAG, "Failed to persist frosted glass blur lift");
+            // BOS 1.5.30: one toggle - zoned frost vs previous look.
+            rows.add(new GboardPatchesSettingsContract.ToggleRow(
+                    zonedFrostTitle, zonedFrostSummary, enabled, previewZoned, value -> {
+                        if (!GboardFrostedGlassSettings.writeZonedFrost(context, value)) {
+                            Log.w(TAG, "Failed to persist zoned frost state");
                         }
-                        GboardPatchesSettingsContract.refresh(host);
-                    }, value -> {
                         GboardFrostedGlassPreviewView preview = previewRef.get();
-                        if (preview != null) preview.setBlurLift(value);
+                        if (preview != null) preview.setZonedFrost(value);
+                        GboardPatchesSettingsContract.refresh(host);
                     }));
             addTransparencyRows(rows, host, context, enabled, false, transparencyMode,
                     opacity, previewRef);
