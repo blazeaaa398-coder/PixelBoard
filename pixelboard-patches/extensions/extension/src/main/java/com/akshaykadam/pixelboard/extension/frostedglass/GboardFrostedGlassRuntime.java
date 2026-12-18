@@ -1659,8 +1659,21 @@ public final class GboardFrostedGlassRuntime {
             float[] anchorY = zonedFrost
                     ? new float[]{0f, 0.42f, 0.515f, 0.65f, 0.79f, 0.93f, 1f}
                     : new float[]{0f, 0.52f, 0.93f, 1f};
+            // BOS 1.5.35: 1.5.34 s=0.35 at mid-A was invisible in
+            // Bos's dumps/screenshots 2026-12-18 20:35-20:36
+            // (raisedFrost=true, blur 68, chromeTopAlpha=121 over
+            // rootThemeAlpha 241/214/144): effective alpha at mid-A
+            // was only ~250/241/217 vs ~248/233/197 at the approved
+            // top, because the near-opaque theme layer saturates the
+            // chrome gradient. s=0.88 at mid-A lifts effective alpha
+            // to ~254/253/248 - background text behind the A row is
+            // washed out by mid-letter at any slider value, while
+            // above 0.42 (A-row top) the approved flat look, the
+            // outline and the slider behaviour are untouched and the
+            // top never goes fully transparent. One smoothstep
+            // transition, static gradient, no stripe/rectangle.
             float[] anchorS = zonedFrost
-                    ? new float[]{0f, 0f, 0.35f, 0.62f, 0.85f, 1f, 1f}
+                    ? new float[]{0f, 0f, 0.88f, 0.95f, 0.985f, 1f, 1f}
                     : new float[]{0f, 0f, 1f, 1f};
             int samples = 48;
             int[] colors = new int[samples];
@@ -2563,7 +2576,7 @@ public final class GboardFrostedGlassRuntime {
                 .append(canUseBackgroundBlur(root.getContext()))
                 .append('\n');
         out.append("raisedFrost=").append(state.zonedFrost)
-                .append(" frostStartY=0.42 frostMidAY=0.515 frostFullY=0.93")
+                .append(" frostStartY=0.42 frostMidAY=0.515 frostMidAS=0.88 frostFullY=0.93")
                 .append(" rootThemeAlpha=")
                 .append(panelAlpha(Math.max(0, state.customOpacity)))
                 .append(" chromeTopAlpha=")
