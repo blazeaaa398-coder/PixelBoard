@@ -222,8 +222,17 @@ public final class GboardFrostedGlassPreviewView extends View {
         // BOS 1.5.34: panel outline always present, as in runtime.
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(0.8f * density);
-        paint.setColor(dark ? Color.argb(120, 255, 255, 255)
-                : Color.argb(100, 118, 128, 142));
+        // BOS 1.5.45: dark preview outline fades after the bend, as runtime.
+        if (dark) {
+            paint.setShader(new LinearGradient(0, panelTop, 0, height,
+                    new int[]{Color.argb(120, 255, 255, 255),
+                            Color.argb(50, 255, 255, 255),
+                            Color.argb(0, 255, 255, 255),
+                            Color.argb(0, 255, 255, 255)},
+                    new float[]{0f, 0.22f, 0.42f, 1f}, Shader.TileMode.CLAMP));
+        } else {
+            paint.setColor(Color.argb(100, 118, 128, 142));
+        }
         // BOS 1.5.36: outline without the bottom segment (runtime
         // clips it too) - no strip line above the bottom bar.
         android.graphics.Path outline = new android.graphics.Path();
@@ -232,6 +241,7 @@ public final class GboardFrostedGlassPreviewView extends View {
         outline.lineTo(width - 0.4f * density, panelTop + 0.4f * density);
         outline.lineTo(width - 0.4f * density, height);
         canvas.drawPath(outline, paint);
+        paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
     }
 
