@@ -2868,7 +2868,7 @@ public final class GboardFrostedGlassRuntime {
                         g.setCornerRadius(0);
                     }
                     Drawable nextBlur = (Drawable) createBackgroundBlurDrawable(target,
-                            radiusPx, GboardFrostedGlassShape.rectangle(nextBounds));
+                            radiusPx, GboardFrostedGlassShape.rectangle(nextBounds), true);
                     if (nextBlur == null) return false;
                     input = target;
                     windowToken = target.getWindowToken();
