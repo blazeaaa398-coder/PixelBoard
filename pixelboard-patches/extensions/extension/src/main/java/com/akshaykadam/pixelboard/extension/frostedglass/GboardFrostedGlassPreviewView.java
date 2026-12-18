@@ -30,6 +30,7 @@ public final class GboardFrostedGlassPreviewView extends View {
     private final RectF rect = new RectF();
     private int blurStrength = GboardFrostedGlassSettings.DEFAULT_BLUR_STRENGTH;
     private boolean zonedFrost = GboardFrostedGlassSettings.DEFAULT_ZONED_FROST;
+    private int frostStyle;
     /** Panel transparency 0-100, or -1 when the theme drives it. */
     private int transparency = -1;
     /** Key transparency 0-100, or -1 when the theme drives it. */
@@ -49,6 +50,11 @@ public final class GboardFrostedGlassPreviewView extends View {
 
     public void setZonedFrost(boolean value) {
         zonedFrost = value;
+        invalidate();
+    }
+
+    public void setFrostStyle(int value) {
+        frostStyle = value == 1 ? 1 : 0;
         invalidate();
     }
 
@@ -173,14 +179,18 @@ public final class GboardFrostedGlassPreviewView extends View {
         // BOS 1.5.39: same final-zone anchors as runtime
         // (solid bar colour to mid-spacebar 0.902, matte glass
         // dissipating to mid-Phi/A 0.515, reference top above).
-        float[] anchorY = zonedFrost
-                ? new float[]{0f, 0.20f, 0.32f, 0.42f, 0.515f, 0.611f, 1f}
-                : new float[]{0f, 0.52f, 0.93f, 1f};
+        float[] anchorY = !zonedFrost
+                ? new float[]{0f, 0.52f, 0.93f, 1f}
+                : frostStyle == 1
+                ? new float[]{0f, 0.06f, 0.12f, 0.20f, 0.32f, 0.42f, 1f}
+                : new float[]{0f, 0.20f, 0.32f, 0.42f, 0.515f, 0.611f, 1f};
         // BOS 1.5.35: same strengthened anchors as runtime
         // (s=0.88 at mid-A; 0.35 was invisible over the theme layer).
-        float[] anchorS = zonedFrost
-                ? new float[]{0f, 0.04f, 0.38f, 0.82f, 0.96f, 1f, 1f}
-                : new float[]{0f, 0f, 1f, 1f};
+        float[] anchorS = !zonedFrost
+                ? new float[]{0f, 0f, 1f, 1f}
+                : frostStyle == 1
+                ? new float[]{0f, 0.10f, 0.45f, 0.82f, 0.96f, 1f, 1f}
+                : new float[]{0f, 0.04f, 0.38f, 0.82f, 0.96f, 1f, 1f};
         int samples = 48;
         int[] colors = new int[samples];
         float[] stops = new float[samples];
