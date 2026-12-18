@@ -1116,6 +1116,12 @@ public final class GboardFrostedGlassRuntime {
         private Path shapePath;
         private Drawable marginTint;
         private final Rect marginHole = new Rect();
+        // BOS 1.5.17: flat (custom-transparency) mode expands the blur
+        // and chrome to the full panel bounds (see TelegramGlassChrome).
+        private boolean flatPanel;
+        private GboardFrostedGlassShape lastShape;
+        private int lastWidth;
+        private int lastHeight;
 
         ThemeBlurBackground(Drawable theme, Drawable blur, int blurStrength) {
             super(theme == null ? new Drawable[]{blur, new TelegramGlassChrome(blurStrength)}
@@ -1128,9 +1134,24 @@ public final class GboardFrostedGlassRuntime {
                 int blurStrength) {
             shapePath = shape.path(0, 0);
             joinedPath = ownOutline ? shapePath : null;
+            lastShape = shape;
+            lastWidth = width;
+            lastHeight = height;
             // Blur is the layer before the glass chrome (last layer).
-            setLayerInset(getNumberOfLayers() - 2, shape.bounds.left, shape.bounds.top,
-                    width - shape.bounds.right, height - shape.bounds.bottom);
+            // BOS 1.5.17: in flat mode the blur covers the full panel,
+            // not only the inset shape rectangle: Bos screenshots
+            // 2026-12-18 measured the inset rectangle (x 64..879 of
+            // 939, from under the emoji strip down) at RGB 244,245,250
+            // against 238,239,244 outside it - the white square. The
+            // glass stack existed only inside shape.bounds, so its
+            // edges drew the contour no container suppression could
+            // remove. Full-bounds blur+chrome makes one uniform panel.
+            if (flatPanel) {
+                setLayerInset(getNumberOfLayers() - 2, 0, 0, 0, 0);
+            } else {
+                setLayerInset(getNumberOfLayers() - 2, shape.bounds.left, shape.bounds.top,
+                        width - shape.bounds.right, height - shape.bounds.bottom);
+            }
             Drawable last = getDrawable(getNumberOfLayers() - 1);
             if (last instanceof TelegramGlassChrome glass) {
                 glass.setShape(shape);
@@ -1140,8 +1161,20 @@ public final class GboardFrostedGlassRuntime {
 
         /** BOS 1.5.11: custom-transparency panels get the flat, edge-free chrome. */
         void setFlatPanel(boolean flat) {
+            flatPanel = flat;
             Drawable last = getDrawable(getNumberOfLayers() - 1);
             if (last instanceof TelegramGlassChrome glass) glass.setFlatPanel(flat);
+            // Re-apply the blur inset for the new mode (BOS 1.5.17).
+            if (lastShape != null && lastWidth > 0 && lastHeight > 0) {
+                if (flat) {
+                    setLayerInset(getNumberOfLayers() - 2, 0, 0, 0, 0);
+                } else {
+                    setLayerInset(getNumberOfLayers() - 2, lastShape.bounds.left,
+                            lastShape.bounds.top, lastWidth - lastShape.bounds.right,
+                            lastHeight - lastShape.bounds.bottom);
+                }
+            }
+            invalidateSelf();
         }
 
         /** Sets or clears ({@code tint == null}) the margin fill; true when it changed. */
@@ -1259,8 +1292,18 @@ public final class GboardFrostedGlassRuntime {
                     float r = 26f * density;
                     radii[0] = radii[1] = radii[2] = radii[3] = r;
                 }
+                // BOS 1.5.17: in flat mode the fill covers the full
+                // panel bounds, not only the inset shape rectangle
+                // whose edges drew Bos's white-square contour
+                // (measured 244,245,250 inside vs 238,239,244
+                // outside, 2026-12-18). The gradient shader stays
+                // anchored to the shape rect, so the approved bottom
+                // density gradient and bar colour are unchanged; the
+                // area above/around the shape simply continues the
+                // flat top density to the panel edges.
+                RectF fillRect = flatPanel ? new RectF(bounds) : rect;
                 Path path = new Path();
-                path.addRoundRect(rect, radii, Path.Direction.CW);
+                path.addRoundRect(fillRect, radii, Path.Direction.CW);
                 int saved = canvas.save();
                 try {
                     canvas.clipPath(path);
@@ -1280,7 +1323,7 @@ public final class GboardFrostedGlassRuntime {
                         // No sheen, rim or bevel, so nothing outlines a
                         // rectangle over the single panel layer.
                         paint.setShader(flatGradient(rect, dark, fillAlpha));
-                        canvas.drawRect(rect, paint);
+                        canvas.drawRect(fillRect, paint);
                         paint.setShader(null);
                         return;
                     }
@@ -1631,7 +1674,7 @@ public final class GboardFrostedGlassRuntime {
         // too; their border/fill/shadow is the same perimeter contour.
         android.view.ViewParent parent = root.getParent();
         while (parent instanceof View ancestor && ancestor != decor) {
-            if (ancestor.getWidth() >= root.getWidth() * 0.92f) {
+            if (ancestor.getWidth() >= root.getWidth() * 0.80f) {
                 suppressContainer(ancestor, state);
             }
             parent = ancestor.getParent();
@@ -1655,7 +1698,7 @@ public final class GboardFrostedGlassRuntime {
             }
             boolean themeSurface = tag != null && isThemeSurfaceTag(tag)
                     && !isRootSurfaceTag(tag);
-            boolean container = w >= root.getWidth() * 0.92f;
+            boolean container = w >= root.getWidth() * 0.80f; // BOS 1.5.17: body area is ~87% wide
             boolean divider = w >= root.getWidth() * 0.50f && h <= 16;
             if (!themeSurface && !container && !divider) continue;
             suppressContainer(view, state);
