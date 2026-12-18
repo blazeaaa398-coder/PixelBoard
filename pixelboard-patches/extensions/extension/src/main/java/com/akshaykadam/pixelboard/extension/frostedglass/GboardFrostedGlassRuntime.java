@@ -480,7 +480,7 @@ public final class GboardFrostedGlassRuntime {
         resumeFromHide(state);
         state.settingsLoaded = false;
         state.structureDirty = true;
-        // TEMPORARY DIAGNOSTIC (BOS 1.5.21): one hierarchy dump per show,
+        // TEMPORARY DIAGNOSTIC (BOS 1.5.22): one hierarchy dump per show,
         // to capture the Proton Pass autofill icon on its sunburst star.
         state.diagnosticPending = true;
         installDecorLayoutObserver(window, context, decor, state);
@@ -580,7 +580,7 @@ public final class GboardFrostedGlassRuntime {
 
 
     /**
-     * TEMPORARY DIAGNOSTIC (BOS 1.5.21, diagnostic build): after the first
+     * TEMPORARY DIAGNOSTIC (BOS 1.5.22, diagnostic build): after the first
      * successful apply of a show in custom-transparency mode, dump the view
      * hierarchy + drawable styling to Downloads/pixelboard-dump-<time>.txt.
      * The 1.5.19 dump had no autofill icon in it (it was overwritten by a
@@ -1443,6 +1443,11 @@ public final class GboardFrostedGlassRuntime {
                         paint.setShader(flatGradient(rect, dark, fillAlpha));
                         canvas.drawRect(fillRect, paint);
                         paint.setShader(null);
+                        // BOS 1.5.22: thick-glass top-edge refraction
+                        // imitation (rim + glow + chromatic fringe),
+                        // top edge only; transparency/darkening and
+                        // the bottom gradient are unchanged.
+                        drawTopEdgeRefraction(canvas, fillRect, radii, density, dark);
                         return;
                     }
                     paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
@@ -1502,6 +1507,86 @@ public final class GboardFrostedGlassRuntime {
             } catch (Throwable ignored) {
                 // Chrome is decoration; it must never break a keyboard frame.
             }
+        }
+
+
+        /**
+         * BOS 1.5.22 (Bos request 2026-12-18, Instagram/Twitter glass
+         * reference): thick-glass refraction imitation on the TOP edge
+         * only. Real refraction of the app content behind the panel is
+         * impossible without screen capture, which we do not do; this
+         * fakes the look with light only: a bright rim line following
+         * the top edge and rounded corners, fading down the sides, a
+         * soft inner glow band under it, and a faint chromatic fringe
+         * (pale cyan/warm) between them, like dispersion in a thick
+         * glass edge. Panel transparency, darkening, the bottom
+         * density gradient and bar colour are unchanged; the effect
+         * lives in the top ~16dp and dissolves to nothing below it,
+         * with no straight line across the panel.
+         */
+        private void drawTopEdgeRefraction(Canvas canvas, RectF fillRect,
+                float[] radii, float density, boolean dark) {
+            float top = fillRect.top;
+            float band = 16f * density;
+            // Inner glow: light pooling just under the top edge.
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new LinearGradient(0, top, 0, top + band,
+                    new int[]{
+                            Color.argb(scale(dark ? 80 : 96), 255, 255, 255),
+                            Color.argb(scale(dark ? 30 : 38), 235, 244, 255),
+                            Color.argb(0, 255, 255, 255)},
+                    new float[]{0f, 0.35f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(fillRect.left, top, fillRect.right, top + band, paint);
+            // Chromatic fringe: a thin pale-cyan dispersion line under
+            // the rim, dissolving downward.
+            float fringeTop = top + 1.2f * density;
+            float fringeBottom = top + 5.5f * density;
+            paint.setShader(new LinearGradient(0, fringeTop, 0, fringeBottom,
+                    new int[]{
+                            Color.argb(scale(dark ? 46 : 54), 168, 216, 255),
+                            Color.argb(scale(dark ? 18 : 22), 255, 238, 205),
+                            Color.argb(0, 255, 255, 255)},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(fillRect.left, fringeTop, fillRect.right, fringeBottom, paint);
+            paint.setShader(null);
+            // Rim line along the top edge and corners, fading down the
+            // sides so it reads as a glass edge, not an outline.
+            float radius = Math.max(radii[0], radii[2]);
+            drawTopRim(canvas, fillRect, radius, 0.75f * density,
+                    1.1f * density, dark ? 220 : 235, density);
+            // Inner bevel: a second, fainter edge inside the rim.
+            drawTopRim(canvas, fillRect, Math.max(0f, radius - 2.2f * density),
+                    2.2f * density, 0.7f * density, dark ? 76 : 90, density);
+            paint.setShader(null);
+        }
+
+        /** Strokes the top edge path (side stubs + corner arcs + top line). */
+        private void drawTopRim(Canvas canvas, RectF fillRect, float radius,
+                float inset, float strokeWidth, int peakAlpha, float density) {
+            float left = fillRect.left + inset;
+            float right = fillRect.right - inset;
+            float top = fillRect.top + inset;
+            float fadeBottom = top + radius + 14f * density;
+            Path rim = new Path();
+            rim.moveTo(left, fadeBottom);
+            rim.lineTo(left, top + radius);
+            rim.arcTo(new RectF(left, top, left + 2f * radius, top + 2f * radius),
+                    180f, 90f, false);
+            rim.lineTo(right - radius, top);
+            rim.arcTo(new RectF(right - 2f * radius, top, right, top + 2f * radius),
+                    270f, 90f, false);
+            rim.lineTo(right, fadeBottom);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(strokeWidth);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setShader(new LinearGradient(0, top, 0, fadeBottom,
+                    new int[]{
+                            Color.argb(scale(peakAlpha), 255, 255, 255),
+                            Color.argb(scale(Math.round(peakAlpha * 0.55f)), 245, 250, 255),
+                            Color.argb(0, 255, 255, 255)},
+                    new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawPath(rim, paint);
+            paint.setStrokeCap(Paint.Cap.BUTT);
         }
 
         /**
@@ -3195,7 +3280,7 @@ public final class GboardFrostedGlassRuntime {
         boolean blurDrawFailureCounted;
         String navReason = "";
         boolean hiding;
-        // TEMPORARY DIAGNOSTIC (BOS 1.5.21): dump once per show.
+        // TEMPORARY DIAGNOSTIC (BOS 1.5.22): dump once per show.
         boolean diagnosticPending;
         Runnable hideRestore;
         View hideRestoreHost;
