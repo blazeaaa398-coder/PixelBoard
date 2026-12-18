@@ -3000,7 +3000,7 @@
         <translation locale="en">Preview</translation>
     </string>
     <string name="gboard_patches_frosted_glass_zoned_frost_summary">
-        <translation locale="en">Static frost picture over the transparent panel: near-transparent at the top, frost grain deepening through the A and Z rows, full bar colour only at the bottom. No live blur. Off is the previous look.</translation>
+        <translation locale="en">Static frost picture: transparent down to the top of the A row, then frost gradually deepens to full bar colour at the bottom. No live blur. Off is the previous look.</translation>
     </string>
     <string name="gboard_patches_frosted_glass_zoned_frost_title">
         <translation locale="en">Picture frost</translation>
