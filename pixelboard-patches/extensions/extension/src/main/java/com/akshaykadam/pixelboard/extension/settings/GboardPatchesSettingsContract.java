@@ -901,16 +901,26 @@ public final class GboardPatchesSettingsContract {
         private final int value;
         private final String valueSuffix;
         private final SliderAction sliderAction;
+        private final SliderAction liveAction;
 
         public SliderRow(CharSequence title, String summary, boolean enabled,
                 int minValue, int maxValue, int value, String valueSuffix,
                 SliderAction sliderAction) {
+            this(title, summary, enabled, minValue, maxValue, value, valueSuffix,
+                    sliderAction, null);
+        }
+
+        /** BOS 1.5.27: {@code liveAction} fires while dragging (preview). */
+        public SliderRow(CharSequence title, String summary, boolean enabled,
+                int minValue, int maxValue, int value, String valueSuffix,
+                SliderAction sliderAction, SliderAction liveAction) {
             super(title, summary, enabled);
             this.minValue = Math.min(minValue, maxValue);
             this.maxValue = Math.max(minValue, maxValue);
             this.value = Math.max(this.minValue, Math.min(this.maxValue, value));
             this.valueSuffix = valueSuffix == null ? "" : valueSuffix;
             this.sliderAction = sliderAction;
+            this.liveAction = liveAction;
         }
 
         public int getMinValue() { return minValue; }
@@ -918,6 +928,24 @@ public final class GboardPatchesSettingsContract {
         public int getValue() { return value; }
         public String getValueSuffix() { return valueSuffix; }
         public SliderAction getSliderAction() { return sliderAction; }
+        public SliderAction getLiveAction() { return liveAction; }
+    }
+
+    /** BOS 1.5.27: a row hosting a feature-built live preview view. */
+    public static final class CustomViewRow extends Row {
+        public interface ViewFactory {
+            android.view.View create(Context context);
+        }
+
+        private final ViewFactory viewFactory;
+
+        public CustomViewRow(CharSequence title, String summary, boolean enabled,
+                ViewFactory viewFactory) {
+            super(title, summary, enabled);
+            this.viewFactory = viewFactory;
+        }
+
+        public ViewFactory getViewFactory() { return viewFactory; }
     }
 
     public static class DetailRow extends Row {
