@@ -405,9 +405,10 @@ final class GboardFrostedGlassDiagnosticDump {
         } catch (Throwable ignored) {
         }
         try {
-            if (d.getTintList() != null) {
-                out.append(" tint=").append(color(d.getTintList().getDefaultColor()))
-                        .append(" tintMode=").append(d.getTintMode());
+            Object tintList = invokeNoArg(d, "getTintList");
+            if (tintList instanceof android.content.res.ColorStateList csl) {
+                out.append(" tint=").append(color(csl.getDefaultColor()))
+                        .append(" tintMode=").append(invokeNoArg(d, "getTintMode"));
             }
             if (d.getColorFilter() != null) {
                 out.append(" colorFilter=").append(d.getColorFilter().getClass().getName());
@@ -584,6 +585,16 @@ final class GboardFrostedGlassDiagnosticDump {
                 }
             }
             cls = cls.getSuperclass();
+        }
+    }
+
+    private static Object invokeNoArg(Object target, String name) {
+        try {
+            Method m = target.getClass().getMethod(name);
+            m.setAccessible(true);
+            return m.invoke(target);
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 
