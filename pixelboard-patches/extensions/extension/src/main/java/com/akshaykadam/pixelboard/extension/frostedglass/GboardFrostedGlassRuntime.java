@@ -1568,56 +1568,49 @@ public final class GboardFrostedGlassRuntime {
          */
         private void drawBlurLiftVeil(Canvas canvas, RectF area, boolean dark) {
             if (blurLift <= 0 || area.isEmpty()) return;
-            int topAlpha = scale(Math.round(blurLift * 0.72f));
+            float f = blurLift / 100f;
+            int topAlpha = scale(Math.round(96f * f));
             if (topAlpha <= 0) return;
-            float liftFraction = blurLift / 100f;
-            // Plateau (full strength) ends where dissipation begins:
-            // at maximum that is the A-row level; the dissolve then
-            // runs 37% of the panel height downward to zero.
-            float plateau = 0.30f + 0.18f * liftFraction;
-            float dissolveEnd = plateau + 0.37f;
-            float veilBottom = area.top + area.height() * dissolveEnd;
-            // BOS 1.5.28 (Bos direction check): dragging 0 -> 100 the
-            // frost must EXPAND BOTTOM-UP - its front rises from the
-            // A-row level to the top of the panel; dragging back, the
-            // front retreats downward. Before, the veil was anchored
-            // to the top and its plateau grew downward (top-down).
-            // At 100 the front reaches the top: same final look.
-            float front = plateau * (1f - liftFraction);
-            float veilTop = area.top + area.height() * front;
+            // BOS 1.5.29 (Bos spec): multilayer frost like a rainbow -
+            // thickest at the top, density dissolving gradually layer
+            // by layer downward, no single veil edge. Slider scales
+            // coverage and strength: 100 = frost over the whole panel
+            // (a base layer reaches the bottom), lower values cover
+            // proportionally less of the panel from the top. Profile
+            // is a sum of three decaying layers plus the base layer,
+            // sampled into 32 stops so there is no visible boundary.
+            float coverage = 0.25f + 0.75f * f;
+            float veilBottom = area.top + area.height() * coverage;
             int key = (dark ? 1 : 0) * 100000 + blurLift * 512 + topAlpha;
             if (liftGradient == null || liftGradientKey != key
-                    || liftGradientTop != veilTop || liftGradientBottom != veilBottom) {
+                    || liftGradientTop != area.top || liftGradientBottom != veilBottom) {
                 int r = dark ? 58 : 255, g = dark ? 76 : 255, b = dark ? 96 : 255;
-                int samples = 24;
+                int samples = 32;
                 int[] colors = new int[samples];
                 float[] stops = new float[samples];
                 for (int i = 0; i < samples; i++) {
                     float t = i / (float) (samples - 1);
-                    float y = front + t * (dissolveEnd - front);
-                    // Soft rising front: fade in over 8% of panel
-                    // height so no straight line appears at the front.
-                    float a = 1f;
-                    if (y < front + 0.08f) {
-                        float u = Math.max(0f, (y - front) / 0.08f);
-                        a = u * u * (3f - 2f * u);
-                    }
-                    if (y > plateau) {
-                        float u = (y - plateau) / (dissolveEnd - plateau);
-                        a *= 1f - u * u * (3f - 2f * u);
-                    }
-                    colors[i] = Color.argb(Math.round(topAlpha * a), r, g, b);
+                    float y = t * coverage;
+                    float u = Math.max(0f, 1f - t);
+                    double layer = 0.50 * Math.pow(u, 1.4)
+                            + 0.32 * Math.pow(u, 3.0)
+                            + 0.18 * Math.pow(u, 6.0);
+                    // Base layer: only near full lift does frost reach
+                    // the bottom of the panel, fading gently downward.
+                    double baseLayer = 0.20 * f * f * (1.0 - 0.55 * y);
+                    double a = Math.min(1.0, layer + baseLayer);
+                    colors[i] = Color.argb(Math.round(topAlpha * (float) a), r, g, b);
                     stops[i] = t;
                 }
-                liftGradient = new LinearGradient(0, veilTop, 0, veilBottom,
+                liftGradient = new LinearGradient(0, area.top, 0, veilBottom,
                         colors, stops, Shader.TileMode.CLAMP);
-                liftGradientTop = veilTop;
+                liftGradientTop = area.top;
                 liftGradientBottom = veilBottom;
                 liftGradientKey = key;
             }
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(liftGradient);
-            canvas.drawRect(area.left, veilTop, area.right, veilBottom, paint);
+            canvas.drawRect(area.left, area.top, area.right, veilBottom, paint);
             paint.setShader(null);
         }
 
