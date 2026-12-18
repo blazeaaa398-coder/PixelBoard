@@ -494,8 +494,15 @@ public final class GboardFrostedGlassRuntime {
         resumeFromHide(state);
         state.settingsLoaded = false;
         state.structureDirty = true;
-        state.localBlurUnavailable = false;
-        state.localBlurUnavailableRoot = null;
+        // BOS 1.5.41: do NOT reset the local-blur negative cache
+        // here. Resetting it on every configure/show retried the
+        // failing compositor blur each time (restoreGlassChrome +
+        // create attempt + fail), and a blur drawable that did get
+        // created then failed to draw disable()d the session to the
+        // opaque stock panel - Bos 2026-12-18 21:14: correct look
+        // for a few seconds while scrolling, then full frost again,
+        // constantly updating/failing. Once unavailable/failed in
+        // this process, the opacity chrome below is the panel.
         installDecorLayoutObserver(window, context, decor, state);
         verifyAndApply(window, context, state);
     }
@@ -521,10 +528,17 @@ public final class GboardFrostedGlassRuntime {
             // throttled layout refresh invalidate this snapshot; an unavailable setting
             // disables only this session.
             if (!state.settingsLoaded) {
-                if (!GboardFrostedGlassSettingsRuntime.isEnabled()) {
+                if (!GboardFrostedGlassSettingsRuntime.isEnabled()
+                        && GboardFrostedGlassSettingsRuntime.settingsAvailable()) {
                     disable(window);
                     return;
                 }
+                // BOS 1.5.41: prefs transiently unavailable on a
+                // settings refresh (layout, every 2s) read as
+                // DEFAULT_ENABLED=false and disable()d a running
+                // glass session to stock. Unavailable prefs keep
+                // the last loaded values; a real user toggle-off
+                // has readable prefs and still disables.
                 state.blurStrength = GboardFrostedGlassSettingsRuntime.blurStrength();
                 state.zonedFrost = GboardFrostedGlassSettingsRuntime.zonedFrost();
                 state.radiusPx = GboardFrostedGlassSettingsRuntime.blurRadiusPx();
@@ -795,12 +809,23 @@ public final class GboardFrostedGlassRuntime {
             Window current = reference.get();
             View decor = current == null ? null : current.getDecorView();
             // Called from draw: leave restoring the View tree to the next message.
+            // BOS 1.5.41: a blur draw failure must not disable() the
+            // session to the opaque stock panel (the full-frost
+            // relapse Bos reported). Mark local blur unavailable for
+            // this process, drop the blur layer, and let the next
+            // pre-draw paint the opacity chrome panel instead.
             if (decor != null) {
                 decor.post(() -> cleanupStep(() -> {
-                    if (isCurrent(current, state)) disable(current);
+                    if (!isCurrent(current, state)) return;
+                    state.localBlurUnavailable = true;
+                    state.localBlurUnavailableRoot = state.localBlurView;
+                    state.localBlurFailedOnce = true;
+                    restoreLocalBackground(state);
+                    state.structureDirty = true;
+                    decor.invalidate();
                 }));
             }
-            Log.w(TAG, "blur drawable failed to draw; using the theme for this keyboard session",
+            Log.w(TAG, "blur drawable failed to draw; opacity chrome for this process",
                     failure);
         };
     }
@@ -876,8 +901,9 @@ public final class GboardFrostedGlassRuntime {
         // BOS 1.5.28: known-unavailable local blur (ColorOS) must not
         // re-run reflection/exception/logging on every pre-draw. The
         // opacity-only fallback in applyUnlocked paints the panel.
-        if (state.localBlurUnavailable
-                && state.localBlurUnavailableRoot == keyboardRoot) {
+        if (state.localBlurFailedOnce
+                || (state.localBlurUnavailable
+                && state.localBlurUnavailableRoot == keyboardRoot)) {
             return false;
         }
         try {
@@ -1739,7 +1765,7 @@ public final class GboardFrostedGlassRuntime {
             // changed the look; opacity-only, no real blur on
             // ColorOS). Toggle off = exact approved gradient.
             float[] anchorY = zonedFrost
-                    ? new float[]{0f, 0.32f, 0.42f, 0.515f, 0.611f, 0.707f, 0.803f, 0.902f, 1f}
+                    ? new float[]{0f, 0.42f, 0.515f, 0.611f, 0.707f, 0.803f, 0.902f, 1f}
                     : new float[]{0f, 0.52f, 0.93f, 1f};
             // BOS 1.5.35: 1.5.34 s=0.35 at mid-A was invisible in
             // Bos's dumps/screenshots 2026-12-18 20:35-20:36
@@ -1755,7 +1781,7 @@ public final class GboardFrostedGlassRuntime {
             // top never goes fully transparent. One smoothstep
             // transition, static gradient, no stripe/rectangle.
             float[] anchorS = zonedFrost
-                    ? new float[]{0f, 0.08f, 0.25f, 0.55f, 0.78f, 0.92f, 0.98f, 1f, 1f}
+                    ? new float[]{0f, 0f, 0.45f, 0.75f, 0.92f, 0.98f, 1f, 1f}
                     : new float[]{0f, 0f, 1f, 1f};
             int samples = 48;
             int[] colors = new int[samples];
@@ -2665,7 +2691,7 @@ public final class GboardFrostedGlassRuntime {
                 + Math.round(state.blurStrength * 0.55f);
         if (state.zonedFrost && dumpDark) chromeTop = Math.max(chromeTop, 135);
         out.append("raisedFrost=").append(state.zonedFrost)
-                .append(" frostZones=solidTo0.902,matteTo0.515 frostMidPhiAS=0.55")
+                .append(" frostZones=solidTo0.902,dissipatePhiRow0.42-0.611 frostMidPhiAS=0.45")
                 .append(" dark=").append(dumpDark)
                 .append(" rootThemeAlpha=")
                 .append(panelAlpha(Math.max(0, state.customOpacity)))
@@ -3779,6 +3805,7 @@ public final class GboardFrostedGlassRuntime {
         // content even after the 1.5.27 redraw-loop fix. Try once per
         // keyboard opening, then go straight to opacity-only glass.
         boolean localBlurUnavailable;
+        boolean localBlurFailedOnce;
         View localBlurUnavailableRoot;
         int localBlurAttempts;
         int heavyPasses;
