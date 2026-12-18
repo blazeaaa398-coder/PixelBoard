@@ -14,6 +14,9 @@ public final class GboardFrostedGlassSettings {
     public static final String PREF_KEY_KEY_TRANSPARENCY_MODE = "pref_frosted_glass_key_transparency_mode";
     public static final String PREF_KEY_KEY_CUSTOM_OPACITY = "pref_frosted_glass_key_custom_opacity";
     public static final String PREF_KEY_BLUR_LIFT = "pref_frosted_glass_blur_lift";
+    public static final String PREF_KEY_ZONED_FROST = "pref_frosted_glass_zoned_frost";
+    // BOS 1.5.30: toggle between zoned frost (Bos zones) and previous look.
+    public static final boolean DEFAULT_ZONED_FROST = true;
     // Keep the seamless navigation bar preference in the Frosted Glass settings page.
     public static final String PREF_KEY_SEAMLESS_NAV_BAR_ENABLED = "pref_seamless_nav_bar_enabled";
     public static final boolean DEFAULT_SEAMLESS_NAV_BAR_ENABLED = true;
@@ -116,6 +119,16 @@ public final class GboardFrostedGlassSettings {
         }
     }
 
+    public static boolean readZonedFrost(SharedPreferences preferences) {
+        Object value = preferences == null ? null : preferences.getAll().get(PREF_KEY_ZONED_FROST);
+        if (value instanceof Boolean enabled) return enabled;
+        if (value instanceof String text) {
+            if ("true".equalsIgnoreCase(text)) return true;
+            if ("false".equalsIgnoreCase(text)) return false;
+        }
+        return DEFAULT_ZONED_FROST;
+    }
+
     public static boolean readSeamlessNavBarEnabled(SharedPreferences preferences) {
         Object value = preferences == null ? null : preferences.getAll().get(PREF_KEY_SEAMLESS_NAV_BAR_ENABLED);
         if (value instanceof Boolean enabled) return enabled;
@@ -198,6 +211,10 @@ public final class GboardFrostedGlassSettings {
             preferences.edit().putInt(PREF_KEY_BLUR_LIFT,
                     DEFAULT_BLUR_LIFT).apply();
         }
+        if (preferences != null && !preferences.contains(PREF_KEY_ZONED_FROST)) {
+            preferences.edit().putBoolean(PREF_KEY_ZONED_FROST,
+                    DEFAULT_ZONED_FROST).apply();
+        }
     }
 
     public static boolean writeEnabled(Context context, boolean enabled) {
@@ -269,6 +286,14 @@ public final class GboardFrostedGlassSettings {
         }
         return editor(context)
                 .putInt(PREF_KEY_BLUR_LIFT, sanitizeBlurLift(lift)).commit();
+    }
+
+    public static boolean writeZonedFrost(Context context, boolean enabled) {
+        if (context == null) {
+            return false;
+        }
+        return editor(context)
+                .putBoolean(PREF_KEY_ZONED_FROST, enabled).commit();
     }
 
     public static boolean writeSeamlessNavBarEnabled(Context context, boolean enabled) {
