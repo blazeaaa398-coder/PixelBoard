@@ -1459,7 +1459,7 @@ public final class GboardFrostedGlassRuntime {
                     applyKeyOpacity(view, image.getDrawable(), state);
             }
             if ((target.kinds & TARGET_SURFACE) != 0) {
-                applySurfaceOpacity(view, customOpacity, state);
+                applySurfaceOpacity(view, target.tag, customOpacity, state);
             }
         }
         // After the loop: the body surface is discovered after the holder in DFS order.
@@ -1569,7 +1569,8 @@ public final class GboardFrostedGlassRuntime {
         }
     }
 
-    private static void applySurfaceOpacity(View view, int customOpacity, State state) {
+    private static void applySurfaceOpacity(View view, String tag, int customOpacity,
+            State state) {
         Drawable background = view == state.localBlurView && state.localBlurDrawable != null
                 && view.getBackground() == state.localCombinedBackground
                 ? state.localOriginalBackground
@@ -1583,6 +1584,15 @@ public final class GboardFrostedGlassRuntime {
             state.originalSurfaceAlphas.put(background, saved);
         }
         int alpha = customOpacity >= 0 ? customOpacity : saved.original;
+        // BOS 1.5.8: the inset keyboard body area sits on top of the root glass,
+        // so painting it at the full surface alpha stacks a second milky layer
+        // and shows as a sharp white rectangle inside the panel (device
+        // screenshot 2026-12-18). Keep only a faint tint of it; the root glass
+        // underneath is the panel, keys stay flat stock and untouched. The
+        // original alpha is still saved above and restored on disable.
+        if (tag != null && tag.contains(".keyboard-body-area")) {
+            alpha = Math.round(alpha * 0.18f);
+        }
         int current = background.getAlpha();
         if (saved.requested != alpha || saved.observed != current) {
             if (current != alpha) setSurfaceAlpha(background, alpha);

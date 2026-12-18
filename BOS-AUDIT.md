@@ -194,3 +194,18 @@ he called good on 2026-12-17 evening). All 1.5.2-1.5.6 board changes
 redo, coloured edge light, foreground rim) removed. Keys flat stock,
 untouched. Local rendering only, no new network/clipboard/identifier code
 or permissions. Not device-tested.
+
+Device verdict on 1.5.7: good, with one old flaw Bos named on
+2026-12-18: a sharp white rectangle in the centre of the panel, the
+inset keyboard body area painted at full surface alpha on top of the
+root glass, stacking a second milky layer. 1.5.8 changes only that:
+the .keyboard-body-area surface is painted at 18% of the surface alpha
+(custom opacity or theme original), so the root glass underneath is
+the panel and the rectangle edge disappears into it. Everything else
+is the device-approved 1.5.7 board byte-for-byte in behaviour: same
+keys flat stock, same bar, same panel shape; 1.5.2-1.5.6 variants not
+revived. Original body alpha is saved and restored on disable like
+every other surface. Local rendering only, no new
+network/clipboard/identifier code or permissions; the keyboard sees
+all input and nothing new reads or sends it. Not device-tested; Bos
+will install and try it.
