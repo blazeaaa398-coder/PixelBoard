@@ -480,9 +480,6 @@ public final class GboardFrostedGlassRuntime {
         resumeFromHide(state);
         state.settingsLoaded = false;
         state.structureDirty = true;
-        // TEMPORARY DIAGNOSTIC (BOS 1.5.22): one hierarchy dump per show,
-        // to capture the Proton Pass autofill icon on its sunburst star.
-        state.diagnosticPending = true;
         installDecorLayoutObserver(window, context, decor, state);
         verifyAndApply(window, context, state);
     }
@@ -536,7 +533,6 @@ public final class GboardFrostedGlassRuntime {
                     applyWindowBlur(window, root, shape, radiusPx, customOpacity, state);
                     reconcileWindowStrip(window, root, customOpacity, state);
                     state.ready = true;
-                    diagnosticAfterApply(window, context, root, state);
                     return;
                 }
                 window.setBackgroundBlurRadius(0);
@@ -548,7 +544,6 @@ public final class GboardFrostedGlassRuntime {
             // Window outline cannot express asymmetric corners or exclude the nav area.
             if (applyMiuiLocalBlur(window, decor, root, radiusPx, customOpacity, state)) {
                 state.ready = true;
-                diagnosticAfterApply(window, context, root, state);
                 return;
             }
             GboardFrostedGlassShape shape = GboardFrostedGlassShape.resolve(root, root.getBackground());
@@ -566,87 +561,16 @@ public final class GboardFrostedGlassRuntime {
                 ensureGlassChrome(root, state);
                 state.applied = true;
                 state.ready = true;
-                diagnosticAfterApply(window, context, root, state);
                 return;
             }
             applyWindowBlur(window, root, shape, radiusPx, customOpacity, state);
             reconcileWindowStrip(window, root, customOpacity, state);
             state.ready = true;
-            diagnosticAfterApply(window, context, root, state);
         } catch (Throwable ignored) {
             disable(window);
         }
     }
 
-
-    /**
-     * TEMPORARY DIAGNOSTIC (BOS 1.5.22, diagnostic build): after the first
-     * successful apply of a show in custom-transparency mode, dump the view
-     * hierarchy + drawable styling to Downloads/pixelboard-dump-<time>.txt.
-     * The 1.5.19 dump had no autofill icon in it (it was overwritten by a
-     * later keyboard show without autofill), so the Proton Pass icon sitting
-     * off-centre on the power-key sunburst could not be identified: the
-     * .access-point-item-background views centerAccessPointIcons looks for
-     * are GONE 0x0 in that dump and the visible star is the SunburstRipple
-     * background of key_pos_header_power_key. This dump must be taken with
-     * the autofill icon visible. Remove with
-     * GboardFrostedGlassDiagnosticDump once identified. Gradient, bar
-     * colours, keys, blur and the 1.5.20 root-shadow fix are untouched.
-     */
-    private static void diagnosticAfterApply(Window window, Context context, View root,
-            State state) {
-        try {
-            if (!state.diagnosticPending || state.customOpacity < 0 || root == null) return;
-            state.diagnosticPending = false;
-            StringBuilder info = new StringBuilder();
-            info.append("settings blurStrength=").append(state.blurStrength)
-                    .append(" radiusPx=").append(state.radiusPx)
-                    .append(" customOpacity=").append(state.customOpacity)
-                    .append(" customKeyOpacity=").append(state.customKeyOpacity)
-                    .append(" rootOnlyPanel=").append(state.rootOnlyPanel)
-                    .append(" navigationEnabled=").append(state.navigationEnabled)
-                    .append(" navigationJoined=").append(state.navigationJoined)
-                    .append(" seamlessGlass=").append(state.seamlessGlass)
-                    .append(" seamlessWindowAlpha=").append(state.seamlessWindowAlpha)
-                    .append(" windowBackgroundChanged=").append(state.windowBackgroundChanged)
-                    .append(" windowBlurApplied=").append(state.windowBlurApplied)
-                    .append(" navReason=").append(state.navReason).append('\n');
-            info.append("localShape=").append(shapeInfo(state.localShape))
-                    .append(" windowShape=").append(shapeInfo(state.windowShape)).append('\n');
-            int[] loc = new int[2];
-            root.getLocationOnScreen(loc);
-            info.append("keyboardRoot=").append(root.getClass().getName())
-                    .append(" tag=").append(root.getTag() instanceof String t && t.contains(".") ? t : "?")
-                    .append(" screen=[").append(loc[0]).append(',').append(loc[1])
-                    .append("..").append(loc[0] + root.getWidth()).append(',')
-                    .append(loc[1] + root.getHeight()).append(']');
-            java.util.Map<String, Object> named = new java.util.LinkedHashMap<>();
-            named.put("rootBackground", root.getBackground());
-            named.put("rootForeground", root.getForeground());
-            named.put("localOriginalBackground(theme layer source)", state.localOriginalBackground);
-            named.put("localCombinedBackground(theme+blur+chrome)", state.localCombinedBackground);
-            named.put("localBlurDrawable", state.localBlurDrawable);
-            named.put("localBlurView", state.localBlurView);
-            named.put("chromeOriginal", state.chromeOriginal);
-            named.put("chromeCombined", state.chromeCombined);
-            named.put("chromeDrawable", state.chromeDrawable);
-            named.put("chromeView", state.chromeView);
-            named.put("originalWindowBackground", state.originalWindowBackground);
-            named.put("navTint", state.navTint);
-            named.put("navInput", state.navInput);
-            named.put("marginTintHolder", state.margin);
-            GboardFrostedGlassDiagnosticDump.schedule(window, context, root,
-                    info.toString(), named);
-        } catch (Throwable ignored) {
-            // Diagnostics must never break the keyboard.
-        }
-    }
-
-    private static String shapeInfo(GboardFrostedGlassShape shape) {
-        if (shape == null) return "null";
-        return "bounds=" + shape.bounds + " radii[tl,tr,bl,br]=[" + shape.topLeft + ","
-                + shape.topRight + "," + shape.bottomLeft + "," + shape.bottomRight + "]";
-    }
 
     private static void applyWindowBlur(Window window, View root, GboardFrostedGlassShape shape,
             int radiusPx, int customOpacity, State state) {
@@ -1521,42 +1445,68 @@ public final class GboardFrostedGlassRuntime {
          * (pale cyan/warm) between them, like dispersion in a thick
          * glass edge. Panel transparency, darkening, the bottom
          * density gradient and bar colour are unchanged; the effect
-         * lives in the top ~16dp and dissolves to nothing below it,
+         * lives in the top ~30dp and dissolves to nothing below it,
          * with no straight line across the panel.
          */
         private void drawTopEdgeRefraction(Canvas canvas, RectF fillRect,
                 float[] radii, float density, boolean dark) {
             float top = fillRect.top;
-            float band = 16f * density;
-            // Inner glow: light pooling just under the top edge.
+            // BOS 1.5.23 (Bos verdict on 1.5.22 video): the 16dp rim-only
+            // effect did not read as переливание at the edge. Deepen it:
+            // a visible refraction band a few millimetres inside the
+            // glass - bright rim, chromatic fringe, a darker trough
+            // under it (light bent away, like a thick glass edge), then
+            // a soft glow pooling below, all dissolving to nothing by
+            // ~30dp with no straight line across the panel. Panel
+            // transparency, darkening and the bottom gradient unchanged.
+            float band = 30f * density;
             paint.setStyle(Paint.Style.FILL);
+            // Glow pooling inside the glass under the edge.
             paint.setShader(new LinearGradient(0, top, 0, top + band,
                     new int[]{
-                            Color.argb(scale(dark ? 80 : 96), 255, 255, 255),
-                            Color.argb(scale(dark ? 30 : 38), 235, 244, 255),
+                            Color.argb(scale(dark ? 120 : 150), 255, 255, 255),
+                            Color.argb(scale(dark ? 72 : 92), 240, 247, 255),
+                            Color.argb(scale(dark ? 30 : 40), 235, 244, 255),
                             Color.argb(0, 255, 255, 255)},
-                    new float[]{0f, 0.35f, 1f}, Shader.TileMode.CLAMP));
+                    new float[]{0f, 0.22f, 0.55f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(fillRect.left, top, fillRect.right, top + band, paint);
-            // Chromatic fringe: a thin pale-cyan dispersion line under
-            // the rim, dissolving downward.
-            float fringeTop = top + 1.2f * density;
-            float fringeBottom = top + 5.5f * density;
+            // Chromatic fringe: pale-cyan to warm dispersion inside the
+            // edge, wider and stronger than 1.5.22.
+            float fringeTop = top + 1.5f * density;
+            float fringeBottom = top + 11f * density;
             paint.setShader(new LinearGradient(0, fringeTop, 0, fringeBottom,
                     new int[]{
-                            Color.argb(scale(dark ? 46 : 54), 168, 216, 255),
-                            Color.argb(scale(dark ? 18 : 22), 255, 238, 205),
+                            Color.argb(scale(dark ? 84 : 96), 150, 205, 255),
+                            Color.argb(scale(dark ? 52 : 60), 190, 225, 255),
+                            Color.argb(scale(dark ? 30 : 36), 255, 232, 190),
                             Color.argb(0, 255, 255, 255)},
-                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+                    new float[]{0f, 0.35f, 0.75f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(fillRect.left, fringeTop, fillRect.right, fringeBottom, paint);
+            // Refraction trough: a soft darker band under the fringe,
+            // the depth cue that makes the edge read as thick glass
+            // bending light instead of a painted line.
+            float troughTop = top + 5f * density;
+            float troughBottom = top + 24f * density;
+            paint.setShader(new LinearGradient(0, troughTop, 0, troughBottom,
+                    new int[]{
+                            Color.argb(0, 30, 45, 70),
+                            Color.argb(scale(dark ? 44 : 38), 30, 45, 70),
+                            Color.argb(scale(dark ? 20 : 16), 30, 45, 70),
+                            Color.argb(0, 30, 45, 70)},
+                    new float[]{0f, 0.38f, 0.7f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(fillRect.left, troughTop, fillRect.right, troughBottom, paint);
             paint.setShader(null);
             // Rim line along the top edge and corners, fading down the
             // sides so it reads as a glass edge, not an outline.
             float radius = Math.max(radii[0], radii[2]);
             drawTopRim(canvas, fillRect, radius, 0.75f * density,
-                    1.1f * density, dark ? 220 : 235, density);
-            // Inner bevel: a second, fainter edge inside the rim.
-            drawTopRim(canvas, fillRect, Math.max(0f, radius - 2.2f * density),
-                    2.2f * density, 0.7f * density, dark ? 76 : 90, density);
+                    1.2f * density, dark ? 235 : 250, density);
+            // Inner bevels: fainter edges inside the rim, giving the
+            // band its layered depth.
+            drawTopRim(canvas, fillRect, Math.max(0f, radius - 2.4f * density),
+                    2.4f * density, 0.9f * density, dark ? 120 : 140, density);
+            drawTopRim(canvas, fillRect, Math.max(0f, radius - 5.5f * density),
+                    5.5f * density, 0.8f * density, dark ? 64 : 76, density);
             paint.setShader(null);
         }
 
@@ -2134,6 +2084,7 @@ public final class GboardFrostedGlassRuntime {
      */
     private static void centerAccessPointIcons(View root, State state) {
         if (root == null || root.getWidth() <= 0) return;
+        centerPowerKeyInlineIcon(root, state);
         java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
         if (root instanceof android.view.ViewGroup group) {
             for (int i = 0; i < group.getChildCount(); i++) stack.push(group.getChildAt(i));
@@ -2155,6 +2106,88 @@ public final class GboardFrostedGlassRuntime {
             if (aspect < 0.6f || aspect > 1.6f) continue;
             centerIconOnStar(root, view, state);
         }
+    }
+
+
+    /**
+     * BOS 1.5.23: centres the inline autofill chip on the power-key
+     * sunburst star. Bos diagnostic dump 2026-12-18 (1.5.22): the star
+     * is the SunburstRipple background of key_pos_header_power_key
+     * (912..1038, centre 975); key_pos_header_action_holder and its
+     * InlineContentView are already centred in the key (924..1026,
+     * centre 975), but the provider renders its icon-only chip
+     * left-aligned inside that 102px holder - measured on Bos
+     * screenshot the white chip spans ~926..995 (centre ~960), 15px
+     * left of the star centre, vertically centred. The chip content
+     * is remote (SurfaceControl), so the only lever is translating
+     * the holder and its sibling action surface right by half the
+     * slack: (holderWidth - 24dp chip) / 2 = 15px at density 3.
+     * Original translations are recorded and restored with the other
+     * icon centres when the glass session ends.
+     */
+    private static void centerPowerKeyInlineIcon(View root, State state) {
+        try {
+            java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
+            stack.push(root);
+            View holder = null;
+            View surface = null;
+            int visited = 0;
+            while (!stack.isEmpty() && visited++ < 512) {
+                View view = stack.pop();
+                if (view instanceof android.view.ViewGroup group) {
+                    for (int i = 0; i < group.getChildCount(); i++) {
+                        stack.push(group.getChildAt(i));
+                    }
+                }
+                if (view.getVisibility() != View.VISIBLE || view.getId() == View.NO_ID) {
+                    continue;
+                }
+                String name;
+                try {
+                    name = view.getResources().getResourceEntryName(view.getId());
+                } catch (Throwable ignored) {
+                    continue;
+                }
+                if ("key_pos_header_action_holder".equals(name)) holder = view;
+                else if ("key_pos_header_action_surface".equals(name)) surface = view;
+            }
+            if (holder == null || holder.getWidth() <= 0) return;
+            boolean hasInline = false;
+            if (holder instanceof android.view.ViewGroup group) {
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    if (group.getChildAt(i).getClass().getName()
+                            .contains("InlineContentView")) {
+                        hasInline = true;
+                        break;
+                    }
+                }
+            }
+            if (!hasInline) return;
+            float density = holder.getResources().getDisplayMetrics().density;
+            float chipWidth = 24f * density;
+            float shift = (holder.getWidth() - chipWidth) / 2f;
+            if (shift < 2f || shift > 12f * density) return;
+            translateRecorded(holder, shift, state);
+            if (surface != null && surface.getVisibility() == View.VISIBLE) {
+                translateRecorded(surface, shift, state);
+            }
+        } catch (Throwable ignored) {
+            // Decoration alignment must never break the keyboard.
+        }
+    }
+
+    private static void translateRecorded(View view, float shiftX, State state) {
+        if (Math.abs(view.getTranslationX() - shiftX) <= 0.5f) return;
+        boolean recorded = false;
+        for (IconCenterRecord record : state.iconCenters) {
+            if (record.view.get() == view) { recorded = true; break; }
+        }
+        if (!recorded) {
+            state.iconCenters.add(new IconCenterRecord(
+                    view, view.getTranslationX(), view.getTranslationY()));
+        }
+        view.setTranslationX(shiftX);
+        view.invalidate();
     }
 
     private static void centerIconOnStar(View root, View star, State state) {
@@ -3281,7 +3314,6 @@ public final class GboardFrostedGlassRuntime {
         String navReason = "";
         boolean hiding;
         // TEMPORARY DIAGNOSTIC (BOS 1.5.22): dump once per show.
-        boolean diagnosticPending;
         Runnable hideRestore;
         View hideRestoreHost;
         final int[] location = new int[2];
