@@ -15,6 +15,16 @@ public final class GboardFrostedGlassSettings {
     public static final String PREF_KEY_KEY_CUSTOM_OPACITY = "pref_frosted_glass_key_custom_opacity";
     public static final String PREF_KEY_BLUR_LIFT = "pref_frosted_glass_blur_lift";
     public static final String PREF_KEY_ZONED_FROST = "pref_frosted_glass_zoned_frost";
+    // BOS 1.5.44: two Raised-frost styles Bos asked to compare
+    // (2026-12-18 21:41): "asd" = frost decreases after the ASD row
+    // and transitions to transparent above it; "toolbar" = frost
+    // held higher, only the header above the QWE row gradually
+    // becomes transparent through the digit row, transparent on the
+    // top mic/settings panel itself.
+    public static final String PREF_KEY_FROST_STYLE = "pref_frosted_glass_frost_style";
+    public static final String FROST_STYLE_ASD = "asd";
+    public static final String FROST_STYLE_TOOLBAR = "toolbar";
+    public static final String DEFAULT_FROST_STYLE = FROST_STYLE_ASD;
     // BOS 1.5.30: toggle between zoned frost (Bos zones) and previous look.
     public static final boolean DEFAULT_ZONED_FROST = true;
     // Keep the seamless navigation bar preference in the Frosted Glass settings page.
@@ -129,6 +139,13 @@ public final class GboardFrostedGlassSettings {
         return DEFAULT_ZONED_FROST;
     }
 
+    public static String readFrostStyle(SharedPreferences preferences) {
+        Object value = preferences == null ? null
+                : preferences.getAll().get(PREF_KEY_FROST_STYLE);
+        return FROST_STYLE_TOOLBAR.equals(value)
+                ? FROST_STYLE_TOOLBAR : FROST_STYLE_ASD;
+    }
+
     public static boolean readSeamlessNavBarEnabled(SharedPreferences preferences) {
         Object value = preferences == null ? null : preferences.getAll().get(PREF_KEY_SEAMLESS_NAV_BAR_ENABLED);
         if (value instanceof Boolean enabled) return enabled;
@@ -215,6 +232,10 @@ public final class GboardFrostedGlassSettings {
             preferences.edit().putBoolean(PREF_KEY_ZONED_FROST,
                     DEFAULT_ZONED_FROST).apply();
         }
+        if (preferences != null && !preferences.contains(PREF_KEY_FROST_STYLE)) {
+            preferences.edit().putString(PREF_KEY_FROST_STYLE,
+                    DEFAULT_FROST_STYLE).apply();
+        }
     }
 
     public static boolean writeEnabled(Context context, boolean enabled) {
@@ -294,6 +315,17 @@ public final class GboardFrostedGlassSettings {
         }
         return editor(context)
                 .putBoolean(PREF_KEY_ZONED_FROST, enabled).commit();
+    }
+
+    public static boolean writeFrostStyle(Context context, String style) {
+        if (context == null) {
+            return false;
+        }
+        return editor(context)
+                .putString(PREF_KEY_FROST_STYLE,
+                        FROST_STYLE_TOOLBAR.equals(style)
+                                ? FROST_STYLE_TOOLBAR : FROST_STYLE_ASD)
+                .commit();
     }
 
     public static boolean writeSeamlessNavBarEnabled(Context context, boolean enabled) {
