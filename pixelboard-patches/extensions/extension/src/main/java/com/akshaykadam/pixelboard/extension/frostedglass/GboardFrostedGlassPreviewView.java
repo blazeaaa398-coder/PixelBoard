@@ -149,14 +149,12 @@ public final class GboardFrostedGlassPreviewView extends View {
         int customAlpha = transparency < 0 ? 210
                 : Math.round((100 - transparency) * 255f / 100f);
         int rootAlpha = 255 - Math.round((255 - customAlpha) * (255 - customAlpha) / 255f);
-        // BOS 1.5.32: picture frost on = theme layer off, the picture
-        // is the panel (runtime applySurfaceOpacity does the same).
-        if (!zonedFrost) {
-            paint.setShader(null);
-            paint.setColor(dark ? Color.argb(rootAlpha, 30, 36, 44)
-                    : Color.argb(rootAlpha, 242, 244, 248));
-            canvas.drawRect(0, panelTop, width, height, paint);
-        }
+        // BOS 1.5.34: approved stack restored - theme layer under
+        // the chrome fill, toggle on or off (runtime does the same).
+        paint.setShader(null);
+        paint.setColor(dark ? Color.argb(rootAlpha, 30, 36, 44)
+                : Color.argb(rootAlpha, 242, 244, 248));
+        canvas.drawRect(0, panelTop, width, height, paint);
 
         // Chrome flat gradient, same anchors/colours as the runtime:
         // flat density to the F-row middle (52%), smoothstep to full
@@ -164,14 +162,16 @@ public final class GboardFrostedGlassPreviewView extends View {
         int fillAlpha = (dark ? 64 : 84) + Math.round(blurStrength * 0.55f);
         int topR = dark ? 34 : 246, topG = dark ? 48 : 249, topB = dark ? 64 : 252;
         int botR = dark ? 23 : 237, botG = dark ? 26 : 237, botB = dark ? 31 : 247;
-        // BOS 1.5.32 picture frost: transparent at the Custom
-        // transparency density down to the top of the A row (42%),
-        // then one smoothstep of growing frost to full bar colour at
-        // 93%. Toggle off = previous gradient anchors.
+        // BOS 1.5.34 raised frost: approved flat top down to the
+        // A-row top (42%), frost raised to the middle of the A
+        // letter (51.5%), then one smooth transition to solid bar
+        // colour at 93%. Toggle off = approved gradient anchors.
         float[] anchorY = zonedFrost
-                ? new float[]{0f, 0.42f, 0.93f, 1f}
+                ? new float[]{0f, 0.42f, 0.515f, 0.65f, 0.79f, 0.93f, 1f}
                 : new float[]{0f, 0.52f, 0.93f, 1f};
-        float[] anchorS = new float[]{0f, 0f, 1f, 1f};
+        float[] anchorS = zonedFrost
+                ? new float[]{0f, 0f, 0.35f, 0.62f, 0.85f, 1f, 1f}
+                : new float[]{0f, 0f, 1f, 1f};
         int samples = 48;
         int[] colors = new int[samples];
         float[] stops = new float[samples];
@@ -188,10 +188,7 @@ public final class GboardFrostedGlassPreviewView extends View {
                 }
                 s = anchorS[a];
             }
-            // BOS 1.5.33: picture top stays transparent - 30% of
-            // the slider alpha, capped at 76 (runtime does same).
-            float baseAlpha = zonedFrost
-                    ? Math.min(76f, customAlpha * 0.30f) : fillAlpha;
+            float baseAlpha = fillAlpha;
             colors[i] = Color.argb(
                     Math.round(baseAlpha + (255 - baseAlpha) * s),
                     Math.round(topR + (botR - topR) * s),
@@ -203,7 +200,14 @@ public final class GboardFrostedGlassPreviewView extends View {
                 colors, stops, Shader.TileMode.CLAMP));
         canvas.drawRect(0, panelTop, width, height, paint);
         paint.setShader(null);
-        // BOS 1.5.33: no grain speckle (spots in the middle).
+        // BOS 1.5.34: panel outline always present, as in runtime.
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(0.8f * density);
+        paint.setColor(dark ? Color.argb(120, 255, 255, 255)
+                : Color.argb(100, 118, 128, 142));
+        canvas.drawRect(0.4f * density, panelTop + 0.4f * density,
+                width - 0.4f * density, height - 0.4f * density, paint);
+        paint.setStyle(Paint.Style.FILL);
     }
 
     private void drawKeys(Canvas canvas, int width, int height,
