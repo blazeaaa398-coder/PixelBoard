@@ -182,8 +182,10 @@ public final class GboardFrostedGlassPreviewView extends View {
                 }
                 s = anchorS[a];
             }
+            // BOS 1.5.31 picture frost: top stays near-transparent.
+            float baseAlpha = zonedFrost ? fillAlpha * 0.45f : fillAlpha;
             colors[i] = Color.argb(
-                    Math.round(fillAlpha + (255 - fillAlpha) * s),
+                    Math.round(baseAlpha + (255 - baseAlpha) * s),
                     Math.round(topR + (botR - topR) * s),
                     Math.round(topG + (botG - topG) * s),
                     Math.round(topB + (botB - topB) * s));
@@ -193,6 +195,20 @@ public final class GboardFrostedGlassPreviewView extends View {
                 colors, stops, Shader.TileMode.CLAMP));
         canvas.drawRect(0, panelTop, width, height, paint);
         paint.setShader(null);
+        if (zonedFrost) {
+            // Frost grain speckle, deterministic, denser toward bottom.
+            for (int i = 0; i < 260; i++) {
+                int hx = (i * 374761393) ^ (i << 7);
+                int hy = (i * 668265263) ^ (i << 3);
+                float px = ((hx & 0xffff) / 65535f) * width;
+                float py = panelTop + ((hy & 0xffff) / 65535f) * (height - panelTop);
+                float depth = (py - panelTop) / Math.max(1f, height - panelTop);
+                int a = Math.round(10 + 46 * depth);
+                paint.setColor(dark ? Color.argb(a, 200, 220, 240)
+                        : Color.argb(a, 255, 255, 255));
+                canvas.drawCircle(px, py, density * 1.1f, paint);
+            }
+        }
 
     }
 
