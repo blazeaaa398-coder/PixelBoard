@@ -71,6 +71,14 @@ public final class GboardFrostedGlassSettingsRuntime {
         }
     }
 
+    public static boolean frostedKeys() {
+        try {
+            return GboardFrostedGlassSettings.readFrostedKeys(prefs());
+        } catch (Throwable ignored) {
+            return GboardFrostedGlassSettings.DEFAULT_FROSTED_KEYS;
+        }
+    }
+
     public static int customOpacityPercent() {
         try {
             SharedPreferences p = prefs();
