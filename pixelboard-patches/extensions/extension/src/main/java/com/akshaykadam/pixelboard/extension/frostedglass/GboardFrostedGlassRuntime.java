@@ -3,6 +3,7 @@ package com.akshaykadam.pixelboard.extension.frostedglass;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -1366,6 +1367,15 @@ public final class GboardFrostedGlassRuntime {
         // experiments (1.5.25-1.5.29) are removed.
         private boolean zonedFrost;
         private LinearGradient flatGradient;
+        // BOS 1.5.31 picture frost (Bos idea 2026-12-18): instead of a
+        // live effect, the frost is a static picture pre-rendered once
+        // and laid over the previous transparent panel. It never blurs
+        // or wipes the whole keyboard: the top stays near-transparent
+        // like the approved look, frost grain deepens by zones through
+        // the A/Z rows, and only the bottom merges into the bar colour.
+        // Cached per size/theme/strength; a draw is one bitmap blit.
+        private Bitmap pictureBitmap;
+        private long pictureKey;
         private float flatGradientTop;
         private float flatGradientBottom;
         private int flatGradientKey;
@@ -1488,6 +1498,21 @@ public final class GboardFrostedGlassRuntime {
                         // saturated bottom that merges with the bottom bar.
                         // No sheen, rim or bevel, so nothing outlines a
                         // rectangle over the single panel layer.
+                        // BOS 1.5.31: toggle on = static picture frost
+                        // over the transparent panel instead of the
+                        // gradient; toggle off = previous gradient.
+                        if (zonedFrost) {
+                            Bitmap picture = pictureFrost(fillRect, dark, fillAlpha);
+                            if (picture != null) {
+                                paint.setShader(null);
+                                paint.setAlpha(scale(OPAQUE));
+                                paint.setFilterBitmap(true);
+                                canvas.drawBitmap(picture, null, fillRect, paint);
+                                paint.setFilterBitmap(false);
+                                paint.setAlpha(OPAQUE);
+                                return;
+                            }
+                        }
                         paint.setShader(flatGradient(rect, dark, fillAlpha));
                         canvas.drawRect(fillRect, paint);
                         paint.setShader(null);
@@ -1559,6 +1584,88 @@ public final class GboardFrostedGlassRuntime {
          * under it, the user's Custom transparency; the bottom is always
          * full so it merges with the bottom bar. Cached per geometry.
          */
+        /**
+         * BOS 1.5.31: pre-render the frost picture at half resolution
+         * (scaled up with filtering, so the grain reads soft, like
+         * frosted glass, not noise). Alpha profile follows the zoned
+         * anchors but starts from less than half the flat density, so
+         * the top of the panel keeps the previous transparent look and
+         * the picture never wipes the keyboard; only the bottom strip
+         * reaches the full measured bar colour. Deterministic value
+         * noise (coarse cloudy patches + fine grain) modulates alpha,
+         * fading out toward the bottom so the bar merge stays clean.
+         * Generated once per size/theme/strength, then blitted.
+         */
+        private Bitmap pictureFrost(RectF fillRect, boolean dark, int fillAlpha) {
+            int w = Math.max(2, Math.round(fillRect.width()) / 2);
+            int h = Math.max(2, Math.round(fillRect.height()) / 2);
+            long key = ((long) w << 42) ^ ((long) h << 21) ^ (fillAlpha << 1)
+                    ^ (dark ? 1L : 0L);
+            if (pictureBitmap != null && pictureKey == key
+                    && !pictureBitmap.isRecycled()) {
+                return pictureBitmap;
+            }
+            int topR = dark ? 34 : 246, topG = dark ? 48 : 249, topB = dark ? 64 : 252;
+            int botR = dark ? 23 : 237, botG = dark ? 26 : 237, botB = dark ? 31 : 247;
+            float[] anchorY = {0f, 0.40f, 0.52f, 0.59f, 0.73f, 0.79f, 0.90f, 1f};
+            float[] anchorS = {0f, 0f, 0.08f, 0.18f, 0.38f, 0.62f, 1f, 1f};
+            float topAlpha = fillAlpha * 0.45f;
+            int[] pixels = new int[w * h];
+            for (int y = 0; y < h; y++) {
+                float fy = y / (float) (h - 1);
+                float s = 0f;
+                for (int a = 1; a < anchorY.length; a++) {
+                    if (fy <= anchorY[a]) {
+                        float span = anchorY[a] - anchorY[a - 1];
+                        float tt = span <= 0f ? 1f : (fy - anchorY[a - 1]) / span;
+                        float smooth = tt * tt * (3f - 2f * tt);
+                        s = anchorS[a - 1] + (anchorS[a] - anchorS[a - 1]) * smooth;
+                        break;
+                    }
+                    s = anchorS[a];
+                }
+                float baseAlpha = topAlpha + (OPAQUE - topAlpha) * s;
+                float grainAmp = 17f * (1f - s);
+                int r = Math.round(topR + (botR - topR) * s);
+                int g = Math.round(topG + (botG - topG) * s);
+                int b = Math.round(topB + (botB - topB) * s);
+                for (int x = 0; x < w; x++) {
+                    float noise = frostNoise(x, y);
+                    int alpha = Math.round(baseAlpha + noise * grainAmp);
+                    if (alpha < 0) alpha = 0;
+                    if (alpha > OPAQUE) alpha = OPAQUE;
+                    pixels[y * w + x] = Color.argb(alpha, r, g, b);
+                }
+            }
+            Bitmap next = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888);
+            pictureBitmap = next;
+            pictureKey = key;
+            return next;
+        }
+
+        /** Deterministic frost grain in [-1,1]: coarse cloudy value
+         *  noise (cell 7px at half res) plus fine speckle. */
+        private static float frostNoise(int x, int y) {
+            int cell = 7;
+            int gx = x / cell, gy = y / cell;
+            float fx = (x - gx * cell) / (float) cell;
+            float fy = (y - gy * cell) / (float) cell;
+            float sx = fx * fx * (3f - 2f * fx);
+            float sy = fy * fy * (3f - 2f * fy);
+            float v00 = hash01(gx, gy), v10 = hash01(gx + 1, gy);
+            float v01 = hash01(gx, gy + 1), v11 = hash01(gx + 1, gy + 1);
+            float coarse = (v00 + (v10 - v00) * sx) * (1f - sy)
+                    + (v01 + (v11 - v01) * sx) * sy;
+            float fine = hash01(x * 3 + 101, y * 3 + 57);
+            return (coarse - 0.5f) * 1.5f + (fine - 0.5f) * 0.5f;
+        }
+
+        private static float hash01(int x, int y) {
+            int n = x * 374761393 + y * 668265263;
+            n = (n ^ (n >> 13)) * 1274126177;
+            return ((n ^ (n >> 16)) & 0xffff) / 65535f;
+        }
+
         private LinearGradient flatGradient(RectF rect, boolean dark, int fillAlpha) {
             int key = (dark ? 1 : 0) * 1024 + fillAlpha * 2 + (zonedFrost ? 1 : 0);
             if (flatGradient != null && flatGradientKey == key
