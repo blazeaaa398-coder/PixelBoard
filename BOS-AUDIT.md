@@ -155,3 +155,11 @@ local rendering only:
   color at matte alpha (light 224,232,240 / dark 26,38,52), never stock
   white. Keys remain flat stock, untouched.
 No new network/clipboard/identifier code or permissions. Not device-tested.
+
+Device verdict on 1.5.3: no glass effect visible, double rim. Root cause:
+fill was nearly opaque (light alpha ~209 at blur 50) hiding the blur, and
+five stacked outline strokes (bend line, rim, cool line, warm line, bevel).
+1.5.4: fill see-through again (dark 34+0.55*blur, light 78+0.55*blur,
+cap 150), veil reduced, all outline strokes removed except one 1dp rim,
+edge light as wide soft gradients only. Local rendering only, no new
+network/clipboard/identifier code. Not device-tested.
