@@ -174,12 +174,12 @@ public final class GboardFrostedGlassPreviewView extends View {
         // (solid bar colour to mid-spacebar 0.902, matte glass
         // dissipating to mid-Phi/A 0.515, reference top above).
         float[] anchorY = zonedFrost
-                ? new float[]{0f, 0.32f, 0.42f, 0.515f, 0.611f, 0.707f, 0.803f, 0.902f, 1f}
+                ? new float[]{0f, 0.42f, 0.515f, 0.611f, 0.707f, 0.803f, 0.902f, 1f}
                 : new float[]{0f, 0.52f, 0.93f, 1f};
         // BOS 1.5.35: same strengthened anchors as runtime
         // (s=0.88 at mid-A; 0.35 was invisible over the theme layer).
         float[] anchorS = zonedFrost
-                ? new float[]{0f, 0.08f, 0.25f, 0.55f, 0.78f, 0.92f, 0.98f, 1f, 1f}
+                ? new float[]{0f, 0f, 0.45f, 0.75f, 0.92f, 0.98f, 1f, 1f}
                 : new float[]{0f, 0f, 1f, 1f};
         int samples = 48;
         int[] colors = new int[samples];
