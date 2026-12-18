@@ -3469,6 +3469,9 @@ public final class GboardPatchesSettingsActivity extends Activity
         if (row instanceof GboardPatchesSettingsContract.SliderRow sliderRow) {
             return createSliderRow(sliderRow);
         }
+        if (row instanceof GboardPatchesSettingsContract.CustomViewRow customViewRow) {
+            return createCustomViewRow(customViewRow);
+        }
         if (row instanceof GboardPatchesSettingsContract.RadioRow radioRow) {
             return createRadioRow(radioRow);
         }
@@ -3691,6 +3694,11 @@ public final class GboardPatchesSettingsActivity extends Activity
             public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 valueView.setText((rowModel.getMinValue() + progress)
                         + rowModel.getValueSuffix());
+                // BOS 1.5.27: live preview follows the thumb while dragging.
+                if (fromUser && rowModel.getLiveAction() != null) {
+                    runSafely("slider live preview", () -> rowModel.getLiveAction()
+                            .accept(rowModel.getMinValue() + progress));
+                }
             }
 
             @Override
@@ -3713,6 +3721,41 @@ public final class GboardPatchesSettingsActivity extends Activity
         seekBar.setEnabled(enabled);
         titleView.setTextColor(enabled ? palette.textPrimary : palette.textDisabled);
         valueView.setTextColor(enabled ? palette.accent : palette.textDisabled);
+        row.setAlpha(enabled ? 1f : 0.92f);
+        return row;
+    }
+
+    /** BOS 1.5.27: title, summary and the feature's live preview view. */
+    private View createCustomViewRow(
+            GboardPatchesSettingsContract.CustomViewRow rowModel) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(16), dp(16), dp(16), dp(12));
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView titleView = buildRowTitle(rowModel.getTitle());
+        row.addView(titleView);
+        if (rowModel.getSummary() != null && !rowModel.getSummary().isEmpty()) {
+            row.addView(buildRowSummary(rowModel.getSummary(), false));
+        }
+        View preview = null;
+        try {
+            preview = rowModel.getViewFactory() == null ? null
+                    : rowModel.getViewFactory().create(this);
+        } catch (Throwable throwable) {
+            Log.w(TAG, "Failed to create custom preview view", throwable);
+        }
+        if (preview != null) {
+            LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            previewParams.topMargin = dp(10);
+            row.addView(preview, previewParams);
+        }
+        boolean enabled = rowModel.isEnabled();
+        row.setEnabled(enabled);
+        titleView.setTextColor(enabled ? palette.textPrimary : palette.textDisabled);
         row.setAlpha(enabled ? 1f : 0.92f);
         return row;
     }
