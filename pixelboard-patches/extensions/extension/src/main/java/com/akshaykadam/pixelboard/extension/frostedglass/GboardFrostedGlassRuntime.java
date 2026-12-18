@@ -1461,35 +1461,50 @@ public final class GboardFrostedGlassRuntime {
         }
 
         /**
-         * BOS 1.5.25 blur lift (Bos spec 2026-12-18): the frost is
-         * raised from the bottom upward - strongest at the top of the
-         * panel, dissolving downward. A real compositor blur has one
-         * radius for the whole surface (and on Bos's ColorOS device
-         * cross-window blur is off, windowBlurApplied=false, so the
-         * panel is opacity-only), so lift is a frost veil: extra
-         * tinted density at the top tapering along a smoothstep to
-         * zero at 62% of the panel height. That keeps the approved
-         * bottom density gradient and measured bar colour (full
-         * density from the spacebar's lower edge) exactly as before,
-         * and lift 0 draws nothing, restoring the pre-1.5.25 panel.
-         * Top alpha: lift 25 (default) = 18, lift 100 = 72.
+         * BOS 1.5.25/1.5.26 blur lift (Bos spec 2026-12-18): strong
+         * frost over the top of the panel, dissipation starts at the
+         * A (home) row level and fades to nothing below it. Slider
+         * minimum 0 draws nothing at all - the exact 1.5.24 look.
+         * Maximum 100: full veil strength held from the top to the
+         * A-row level (48% of panel height; the F-row middle is the
+         * 52% anchor of the bottom gradient), then a smoothstep
+         * dissolve to zero at 85%, above the spacebar row, so the
+         * approved bottom density gradient and measured bar colour
+         * stay exactly as before. Lower values scale both the veil
+         * strength and the plateau height down toward the minimum.
+         * A real compositor blur has one radius for the whole
+         * surface (and on Bos's ColorOS device cross-window blur is
+         * off, windowBlurApplied=false, so the panel is
+         * opacity-only), hence the frost veil instead of a graded
+         * blur radius. Top alpha: lift 60 (default) = 43, 100 = 72.
          */
         private void drawBlurLiftVeil(Canvas canvas, RectF area, boolean dark) {
             if (blurLift <= 0 || area.isEmpty()) return;
             int topAlpha = scale(Math.round(blurLift * 0.72f));
             if (topAlpha <= 0) return;
-            float veilBottom = area.top + area.height() * 0.62f;
-            int key = (dark ? 1 : 0) * 512 + topAlpha;
+            float liftFraction = blurLift / 100f;
+            // Plateau (full strength) ends where dissipation begins:
+            // at maximum that is the A-row level; the dissolve then
+            // runs 37% of the panel height downward to zero.
+            float plateau = 0.30f + 0.18f * liftFraction;
+            float dissolveEnd = plateau + 0.37f;
+            float veilBottom = area.top + area.height() * dissolveEnd;
+            int key = (dark ? 1 : 0) * 100000 + blurLift * 512 + topAlpha;
             if (liftGradient == null || liftGradientKey != key
                     || liftGradientTop != area.top || liftGradientBottom != veilBottom) {
                 int r = dark ? 58 : 255, g = dark ? 76 : 255, b = dark ? 96 : 255;
-                int samples = 16;
+                int samples = 24;
                 int[] colors = new int[samples];
                 float[] stops = new float[samples];
                 for (int i = 0; i < samples; i++) {
                     float t = i / (float) (samples - 1);
-                    float s = t * t * (3f - 2f * t);
-                    colors[i] = Color.argb(Math.round(topAlpha * (1f - s)), r, g, b);
+                    float y = t * dissolveEnd;
+                    float a = 1f;
+                    if (y > plateau) {
+                        float u = (y - plateau) / (dissolveEnd - plateau);
+                        a = 1f - u * u * (3f - 2f * u);
+                    }
+                    colors[i] = Color.argb(Math.round(topAlpha * a), r, g, b);
                     stops[i] = t;
                 }
                 liftGradient = new LinearGradient(0, area.top, 0, veilBottom,

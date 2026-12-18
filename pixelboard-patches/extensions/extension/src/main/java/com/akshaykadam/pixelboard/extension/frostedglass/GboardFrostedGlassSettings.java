@@ -26,11 +26,13 @@ public final class GboardFrostedGlassSettings {
     public static final String TRANSPARENCY_MODE_CUSTOM = "custom";
     public static final int DEFAULT_CUSTOM_OPACITY = 45;
     public static final int DEFAULT_KEY_CUSTOM_OPACITY = 20;
-    // BOS 1.5.25: blur lift 0-100%. Frost is raised toward the top of
-    // the panel and dissolves downward. Default 25 is a subtle veil so
-    // the effect is visible without changing the approved panel much;
-    // 0 restores the exact pre-1.5.25 look.
-    public static final int DEFAULT_BLUR_LIFT = 25;
+    // BOS 1.5.25/1.5.26: blur lift 0-100% (Bos spec 2026-12-18).
+    // Minimum 0 is the exact 1.5.24 look (no veil drawn at all).
+    // Maximum: strong frost over the top of the panel, dissipation
+    // starts at the A (home) row level and fades to nothing below it.
+    // Default 60 so the experiment is clearly visible for his test;
+    // drag to 0 to return to the original look.
+    public static final int DEFAULT_BLUR_LIFT = 60;
     public static final int MIN_BLUR_LIFT = 0;
     public static final int MAX_BLUR_LIFT = 100;
     // 0 is least blur; the panel veil stays frosted. 100 is maximum frost.

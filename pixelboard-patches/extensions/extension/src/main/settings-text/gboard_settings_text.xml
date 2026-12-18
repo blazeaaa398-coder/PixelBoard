@@ -2994,7 +2994,7 @@
         <translation locale="uk">Помилка імпорту: %1$s</translation>
     </string>
     <string name="gboard_patches_frosted_glass_blur_lift_summary">
-        <translation locale="en">Raises the frost toward the top of the panel; it dissolves downward. 0 is off.</translation>
+        <translation locale="en">Strong frost at the top of the panel, dissolving from the A row downward. 0 is the original look.</translation>
     </string>
     <string name="gboard_patches_frosted_glass_blur_lift_title">
         <translation locale="en">Blur lift</translation>
