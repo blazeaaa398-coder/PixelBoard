@@ -12,10 +12,11 @@ import org.junit.Test
  * Android "Open with" chooser for APK files or any other files.
  *
  * The custom-themes activity previously declared an external VIEW filter
- * with scheme=content and mimeType=*/* (its pathPattern was ignored by
- * Android because no android:host was declared), so the keyboard matched
- * every file. An upstream merge must not silently reintroduce generic
- * file VIEW handling: no package-archive mime, no */* mime, and the
+ * with scheme=content and a wildcard mime type (its pathPattern was
+ * ignored by Android because no android:host was declared), so the
+ * keyboard matched every file. An upstream merge must not silently
+ * reintroduce generic file VIEW handling: no package-archive mime, no
+ * wildcard mime, and the
  * custom-themes activity stays exported=false with VIEW filters removed.
  * In-app theme import uses the ACTION_OPEN_DOCUMENT picker instead.
  */
