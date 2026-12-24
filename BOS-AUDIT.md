@@ -1,5 +1,23 @@
 # BOS fork audit
 
+## 1.5.52 — PixelBoard must not appear in APK "Open with" chooser (2026-12-24)
+
+Bos device screenshot: tapping an .apk offered PixelBoard next to Package
+installer and SAI, and he kept hitting it accidentally. Root cause:
+GboardCustomThemesActivity declared an external VIEW intent-filter with
+scheme=content, mimeType=*/*, pathPattern=.*\.pack. Android ignores
+pathPattern when no android:host is declared, so the filter matched every
+file, not only Rboard .pack themes. Fix in GboardPatchesSettingsPatch:
+activity exported=false, no VIEW filter created, any existing VIEW filter
+on that activity removed. In-app theme import (Theme > Custom themes,
+ACTION_OPEN_DOCUMENT picker) unchanged; only tap-a-.pack-in-files shortcut
+removed. No other file VIEW/SEND handler in the patch (stock Gboard
+https deeplink activity untouched; ACTION_SEND in settings provider is
+outgoing share only). Keyboard look/settings/IME unchanged. Regression
+guard: GboardCustomThemesNoFileViewFilterSourceTest fails if generic
+file VIEW handling (package-archive or */* mime) returns. Manifest-only
+change: no new permissions, network, trackers or data collection.
+
 - Auto update check is OFF by default in this fork. No GitHub release check
   runs until it is explicitly enabled in settings. Manual check still works.
 - Rambler and AI writing tools send voice/text to Google by design. That is

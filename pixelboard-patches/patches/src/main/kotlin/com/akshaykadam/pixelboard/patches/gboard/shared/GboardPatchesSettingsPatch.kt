@@ -231,33 +231,25 @@ internal fun applyGboardPatchesSettings(
         application.appendChild(createdActivity)
     }
     customThemesActivity.setAndroidAttribute("name", GBOARD_CUSTOM_THEMES_ACTIVITY_CLASS)
-    customThemesActivity.setAndroidAttribute("exported", "true")
+    // BOS fix 2026-12-24: PixelBoard must not appear in the APK "Open with"
+    // chooser. The old external VIEW filter (scheme=content, mimeType=*/*,
+    // pathPattern=.*\.pack) matched every file because Android ignores
+    // pathPattern when no android:host is declared, so the keyboard was
+    // offered for APKs and all other files. No external VIEW handler now;
+    // theme import stays in-app via Theme > Custom themes
+    // (ACTION_OPEN_DOCUMENT picker). Guarded by
+    // GboardCustomThemesNoFileViewFilterSourceTest.
+    customThemesActivity.setAndroidAttribute("exported", "false")
     if (!settingsTheme.isNullOrBlank()) {
         customThemesActivity.setAndroidAttribute("theme", settingsTheme)
     }
-    val hasViewFilter = customThemesActivity.childElements("intent-filter").any { filter ->
-        filter.childElements("action").any {
-            it.androidAttribute("name") == "android.intent.action.VIEW"
+    customThemesActivity.childElements("intent-filter").toList()
+        .filter { filter ->
+            filter.childElements("action").any {
+                it.androidAttribute("name") == "android.intent.action.VIEW"
+            }
         }
-    }
-    if (!hasViewFilter) {
-        val intentFilter = manifestDocument.createElement("intent-filter")
-        val action = manifestDocument.createElement("action")
-        action.setAndroidAttribute("name", "android.intent.action.VIEW")
-        val catDefault = manifestDocument.createElement("category")
-        catDefault.setAndroidAttribute("name", "android.intent.category.DEFAULT")
-        val catBrowsable = manifestDocument.createElement("category")
-        catBrowsable.setAndroidAttribute("name", "android.intent.category.BROWSABLE")
-        val dataScheme = manifestDocument.createElement("data")
-        dataScheme.setAndroidAttribute("scheme", "content")
-        dataScheme.setAndroidAttribute("mimeType", "*/*")
-        dataScheme.setAndroidAttribute("pathPattern", ".*\\.pack")
-        intentFilter.appendChild(action)
-        intentFilter.appendChild(catDefault)
-        intentFilter.appendChild(catBrowsable)
-        intentFilter.appendChild(dataScheme)
-        customThemesActivity.appendChild(intentFilter)
-    }
+        .forEach { filter -> customThemesActivity.removeChild(filter) }
 
     val provider = application.childElements("provider").firstOrNull {
         it.getAttributeNS(ANDROID_NS, "name") == GBOARD_PATCHES_SETTINGS_PROVIDER_CLASS ||
