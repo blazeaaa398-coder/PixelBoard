@@ -14,8 +14,11 @@ internal object Constants {
     val GBOARD_PATCH_VERSION = PatchBuildInfo.VERSION
 
     val COMPATIBILITY_GBOARD = gboardCompatibility(GboardTargetAdmission.versionNames)
-    // Frosted Glass / Rounded Keyboard Panel bindings are 18.8.3-specific.
-    val COMPATIBILITY_GBOARD_1883 = gboardCompatibility(listOf(GBOARD_1883_RELEASE))
+    // Frosted Glass / Rounded Keyboard Panel: 18.8.3 bindings plus BOS
+    // 18.8.4 fallback targets (obfuscated class names moved in 18.8.4).
+    val COMPATIBILITY_GBOARD_1883 = gboardCompatibility(
+        listOf(GBOARD_1883_RELEASE, GBOARD_1884_RELEASE),
+    )
 
     val COMPATIBILITY_GBOARD_SIGNATURE_BYPASS = gboardCompatibility(
         GboardTargetAdmission.versionNames.filterNot {
