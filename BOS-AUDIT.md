@@ -1,5 +1,21 @@
 # BOS fork audit
 
+## 1.5.53 — upstream PixelBoard 1.4.3 merge, Gboard 18.8.4 (2026-12-28)
+
+Merged upstream 1.4.3 (one commit, 123 files) into BOS fork by three-way
+merge against 1.4.2. Upstream changes: Gboard 18.8.4.1022711984 target
+support across AI Writing Tools / Advanced Voice / Package Rename,
+Rambler dictation/rotation/locale fixes, clipboard retention/sync fixes,
+keyboard appearance/expressive-look fixes, AI writing tools handler-tag
+and settings fixes, trackpad preference visibility. Tracker audit of the
+diff: no new network endpoints (only a support.google.com help URL),
+no analytics/ads/crash SDKs, no new permissions, no identifier/clipboard/
+token collection. Rambler/AI writing still send voice/text to Google by
+design when used. BOS changes preserved: approved keyboard look/settings,
+Frosted/Rounded features, custom-themes exported=false with no file VIEW
+filter, auto-update check off by default. Version 1.5.52 -> 1.5.53.
+Not device-tested.
+
 ## 1.5.52 — PixelBoard must not appear in APK "Open with" chooser (2026-12-24)
 
 Bos device screenshot: tapping an .apk offered PixelBoard next to Package
