@@ -59,12 +59,15 @@ class GboardPublishedPatchCatalogContractTest {
             patch.get("name").asString == "AI Writing Tools"
         }
         assertFalse(aiWriting.get("use").asBoolean) // BOS privacy: default off
-        // BOS: glass patches default off and 18.8.3-only.
+        // BOS: glass patches default off, 18.8.3 + 18.8.4 targets.
         listOf("Frosted Glass", "Rounded Keyboard Panel").forEach { name ->
             val patch = patches.single { it.get("name").asString == name }
             assertFalse(patch.get("use").asBoolean)
             assertEquals(
-                listOf("18.8.3.1022711984-release-arm64-v8a"),
+                listOf(
+                    "18.8.3.1022711984-release-arm64-v8a",
+                    "18.8.4.1022711984-release-arm64-v8a",
+                ),
                 patch.getAsJsonObject("compatiblePackages")
                     .getAsJsonArray("com.google.android.inputmethod.latin")
                     .map { version -> version.asString },
