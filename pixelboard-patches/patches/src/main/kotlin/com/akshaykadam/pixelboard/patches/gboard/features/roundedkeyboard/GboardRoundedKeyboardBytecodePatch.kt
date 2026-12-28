@@ -7,6 +7,9 @@ import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.akshaykadam.pixelboard.patches.gboard.shared.addInstructionsBeforeReturnOnAllPaths
 import com.akshaykadam.pixelboard.patches.gboard.shared.addHelperMethodIfMissing
+import com.akshaykadam.pixelboard.patches.gboard.shared.GboardFieldTarget
+import com.akshaykadam.pixelboard.patches.gboard.shared.GboardMethodTarget
+import com.akshaykadam.pixelboard.patches.gboard.shared.findMutableMethodOrNull
 import com.akshaykadam.pixelboard.patches.gboard.shared.findMutableMethodOrThrow
 import com.akshaykadam.pixelboard.patches.gboard.shared.generated.GboardVersionBindings
 import com.akshaykadam.pixelboard.patches.gboard.shared.gboardPatchesExtensionCarrierPatch
@@ -35,8 +38,32 @@ internal val gboardRoundedKeyboardBytecodePatch = bytecodePatch(
     dependsOn(gboardPatchesExtensionCarrierPatch)
 
     execute {
-        val admission = GboardVersionBindings.roundedKeyboardAdmission
-        val styleResolver = GboardVersionBindings.roundedKeyboardStyleResolver
+        // BOS: generated bindings name the Gboard 18.8.3 obfuscated classes
+        // (Lrrh/Lrrw/Lruq/Lrtq). In 18.8.4 they moved to Lrrj/Lrry/Lrut/Lrtt
+        // with the same shapes; fall back when the 18.8.3 admission class
+        // is absent instead of failing patching.
+        val use1884 = findMutableMethodOrNull(
+            GboardVersionBindings.roundedKeyboardAdmission,
+        ) == null
+        val admission = if (use1884) ROUNDED_ADMISSION_1884
+            else GboardVersionBindings.roundedKeyboardAdmission
+        val styleResolver = if (use1884) ROUNDED_STYLE_RESOLVER_1884
+            else GboardVersionBindings.roundedKeyboardStyleResolver
+        val radiiValuesField = if (use1884) ROUNDED_RADII_VALUES_FIELD_1884
+            else GboardVersionBindings.roundedKeyboardRadiiValuesField
+        val wrapperRadiiField = if (use1884) ROUNDED_WRAPPER_RADII_FIELD_1884
+            else GboardVersionBindings.roundedKeyboardRadiiWrapperRadiiField
+        val wrapperFirstField = if (use1884) ROUNDED_WRAPPER_FIRST_FIELD_1884
+            else GboardVersionBindings.roundedKeyboardRadiiWrapperFirstParameterField
+        val wrapperSecondField = if (use1884) ROUNDED_WRAPPER_SECOND_FIELD_1884
+            else GboardVersionBindings.roundedKeyboardRadiiWrapperSecondParameterField
+        val radiiConstructor = if (use1884) ROUNDED_RADII_CONSTRUCTOR_1884
+            else GboardVersionBindings.roundedKeyboardRadiiConstructor
+        val wrapperSimpleConstructor = if (use1884) ROUNDED_WRAPPER_SIMPLE_CONSTRUCTOR_1884
+            else GboardVersionBindings.roundedKeyboardRadiiWrapperSimpleConstructor
+        val wrapperParameterizedConstructor =
+            if (use1884) ROUNDED_WRAPPER_PARAMETERIZED_CONSTRUCTOR_1884
+            else GboardVersionBindings.roundedKeyboardRadiiWrapperParameterizedConstructor
         check(admission.returnType == "Z" && admission.parameterTypes ==
             listOf("Landroid/content/Context;")) {
             "Rounded keyboard admission binding has an unexpected prototype"
@@ -47,23 +74,25 @@ internal val gboardRoundedKeyboardBytecodePatch = bytecodePatch(
             "Rounded keyboard style binding has an unexpected prototype"
         }
 
-        mutableFieldOrThrow(GboardVersionBindings.roundedKeyboardRadiiValuesField)
-        mutableFieldOrThrow(GboardVersionBindings.roundedKeyboardRadiiWrapperRadiiField)
-        mutableFieldOrThrow(GboardVersionBindings.roundedKeyboardRadiiWrapperFirstParameterField)
-        mutableFieldOrThrow(GboardVersionBindings.roundedKeyboardRadiiWrapperSecondParameterField)
-        GboardVersionBindings.roundedKeyboardRadiiConstructor.resolve(this)
-        GboardVersionBindings.roundedKeyboardRadiiWrapperSimpleConstructor.resolve(this)
-        GboardVersionBindings.roundedKeyboardRadiiWrapperParameterizedConstructor.resolve(this)
+        mutableFieldOrThrow(radiiValuesField)
+        mutableFieldOrThrow(wrapperRadiiField)
+        mutableFieldOrThrow(wrapperFirstField)
+        mutableFieldOrThrow(wrapperSecondField)
+        radiiConstructor.resolve(this)
+        wrapperSimpleConstructor.resolve(this)
+        wrapperParameterizedConstructor.resolve(this)
 
-        val radiiType = GboardVersionBindings.roundedKeyboardRadiiType.descriptor
-        val wrapperType = GboardVersionBindings.roundedKeyboardRadiiWrapperType.descriptor
+        val radiiType = if (use1884) "Lrut;"
+            else GboardVersionBindings.roundedKeyboardRadiiType.descriptor
+        val wrapperType = if (use1884) "Lrtt;"
+            else GboardVersionBindings.roundedKeyboardRadiiWrapperType.descriptor
         mutableClass(radiiType).addHelperMethodIfMissing(
             name = RADII_REFERENCE_RADIUS_HELPER,
             parameterTypes = emptyList(),
             returnType = "F",
             accessFlags = AccessFlags.PUBLIC.value or AccessFlags.FINAL.value,
             registerCount = 7,
-            body = roundedKeyboardRadiiReferenceRadiusHelperBody(),
+            body = roundedKeyboardRadiiReferenceRadiusHelperBody(radiiValuesField),
         )
         mutableClass(wrapperType).addHelperMethodIfMissing(
             name = WRAPPER_REFERENCE_RADIUS_HELPER,
@@ -71,7 +100,7 @@ internal val gboardRoundedKeyboardBytecodePatch = bytecodePatch(
             returnType = "F",
             accessFlags = AccessFlags.PUBLIC.value or AccessFlags.FINAL.value,
             registerCount = 2,
-            body = roundedKeyboardWrapperReferenceRadiusHelperBody(),
+            body = roundedKeyboardWrapperReferenceRadiusHelperBody(radiiType, wrapperRadiiField),
         )
         mutableClass(wrapperType).addHelperMethodIfMissing(
             name = WRAPPER_COPY_WITH_RADII_HELPER,
@@ -79,20 +108,23 @@ internal val gboardRoundedKeyboardBytecodePatch = bytecodePatch(
             returnType = wrapperType,
             accessFlags = AccessFlags.PUBLIC.value or AccessFlags.FINAL.value,
             registerCount = 6,
-            body = roundedKeyboardWrapperCopyWithRadiiHelperBody(),
+            body = roundedKeyboardWrapperCopyWithRadiiHelperBody(
+                radiiType, wrapperType, wrapperFirstField, wrapperSecondField,
+                wrapperSimpleConstructor, wrapperParameterizedConstructor,
+            ),
         )
 
         findMutableMethodOrThrow(admission).injectRoundedKeyboardAdmission()
         val styleMethod = findMutableMethodOrThrow(styleResolver)
         styleMethod.definingClass.let { owner ->
-            check(owner == GboardVersionBindings.roundedKeyboardStyleResolver.ownerDescriptor)
+            check(owner == styleResolver.ownerDescriptor)
             mutableClass(owner).addHelperMethodIfMissing(
                 name = APPLY_RADII_HELPER,
                 parameterTypes = listOf("[F", "Ljava/util/List;"),
                 returnType = "Ljava/util/List;",
                 accessFlags = AccessFlags.PRIVATE.value or AccessFlags.STATIC.value,
                 registerCount = 15,
-                body = roundedKeyboardHelperBody(),
+                body = roundedKeyboardHelperBody(radiiType, radiiConstructor, wrapperType),
             )
         }
         styleMethod.injectRoundedKeyboardStyle()
@@ -167,10 +199,13 @@ internal fun MutableMethod.injectRoundedKeyboardStyle() {
     }
 }
 
-private fun roundedKeyboardHelperBody(): String {
-    val radiiType = GboardVersionBindings.roundedKeyboardRadiiType.descriptor
-    val radiiConstructor = GboardVersionBindings.roundedKeyboardRadiiConstructor.reference
-    val wrapperType = GboardVersionBindings.roundedKeyboardRadiiWrapperType.descriptor
+private fun roundedKeyboardHelperBody(
+    radiiType: String = GboardVersionBindings.roundedKeyboardRadiiType.descriptor,
+    radiiConstructorTarget: GboardMethodTarget =
+        GboardVersionBindings.roundedKeyboardRadiiConstructor,
+    wrapperType: String = GboardVersionBindings.roundedKeyboardRadiiWrapperType.descriptor,
+): String {
+    val radiiConstructor = radiiConstructorTarget.reference
     return """
         if-eqz p0, :return_stock
         if-eqz p1, :return_stock
@@ -239,8 +274,11 @@ private fun roundedKeyboardHelperBody(): String {
     """.trimIndent()
 }
 
-private fun roundedKeyboardRadiiReferenceRadiusHelperBody(): String {
-    val radiiValues = GboardVersionBindings.roundedKeyboardRadiiValuesField.reference
+private fun roundedKeyboardRadiiReferenceRadiusHelperBody(
+    radiiValuesField: GboardFieldTarget =
+        GboardVersionBindings.roundedKeyboardRadiiValuesField,
+): String {
+    val radiiValues = radiiValuesField.reference
     return """
         iget-object v0, p0, $radiiValues
         if-eqz v0, :return_zero
@@ -275,9 +313,12 @@ private fun roundedKeyboardRadiiReferenceRadiusHelperBody(): String {
     """.trimIndent()
 }
 
-private fun roundedKeyboardWrapperReferenceRadiusHelperBody(): String {
-    val radiiType = GboardVersionBindings.roundedKeyboardRadiiType.descriptor
-    val wrapperRadii = GboardVersionBindings.roundedKeyboardRadiiWrapperRadiiField.reference
+private fun roundedKeyboardWrapperReferenceRadiusHelperBody(
+    radiiType: String = GboardVersionBindings.roundedKeyboardRadiiType.descriptor,
+    wrapperRadiiField: GboardFieldTarget =
+        GboardVersionBindings.roundedKeyboardRadiiWrapperRadiiField,
+): String {
+    val wrapperRadii = wrapperRadiiField.reference
     return """
         iget-object v0, p0, $wrapperRadii
         if-eqz v0, :return_zero
@@ -291,16 +332,22 @@ private fun roundedKeyboardWrapperReferenceRadiusHelperBody(): String {
     """.trimIndent()
 }
 
-private fun roundedKeyboardWrapperCopyWithRadiiHelperBody(): String {
-    val wrapperType = GboardVersionBindings.roundedKeyboardRadiiWrapperType.descriptor
-    val firstParameter =
-        GboardVersionBindings.roundedKeyboardRadiiWrapperFirstParameterField.reference
-    val secondParameter =
-        GboardVersionBindings.roundedKeyboardRadiiWrapperSecondParameterField.reference
-    val simpleConstructor =
-        GboardVersionBindings.roundedKeyboardRadiiWrapperSimpleConstructor.reference
-    val parameterizedConstructor =
-        GboardVersionBindings.roundedKeyboardRadiiWrapperParameterizedConstructor.reference
+private fun roundedKeyboardWrapperCopyWithRadiiHelperBody(
+    radiiType: String = GboardVersionBindings.roundedKeyboardRadiiType.descriptor,
+    wrapperType: String = GboardVersionBindings.roundedKeyboardRadiiWrapperType.descriptor,
+    firstParameterField: GboardFieldTarget =
+        GboardVersionBindings.roundedKeyboardRadiiWrapperFirstParameterField,
+    secondParameterField: GboardFieldTarget =
+        GboardVersionBindings.roundedKeyboardRadiiWrapperSecondParameterField,
+    simpleConstructorTarget: GboardMethodTarget =
+        GboardVersionBindings.roundedKeyboardRadiiWrapperSimpleConstructor,
+    parameterizedConstructorTarget: GboardMethodTarget =
+        GboardVersionBindings.roundedKeyboardRadiiWrapperParameterizedConstructor,
+): String {
+    val firstParameter = firstParameterField.reference
+    val secondParameter = secondParameterField.reference
+    val simpleConstructor = simpleConstructorTarget.reference
+    val parameterizedConstructor = parameterizedConstructorTarget.reference
     return """
         if-eqz p1, :return_null
         iget-object v0, p0, $firstParameter
@@ -326,3 +373,40 @@ private fun roundedKeyboardWrapperCopyWithRadiiHelperBody(): String {
         return-object v0
     """.trimIndent()
 }
+
+// BOS: Gboard 18.8.4 targets, verified against the 18.8.4 dex:
+// admission Lrrh -> Lrrj, style resolver Lrrw -> Lrry,
+// radii Lruq -> Lrut, radii wrapper Lrtq -> Lrtt.
+private val ROUNDED_ADMISSION_1884 = GboardMethodTarget(
+    classType = "Lrrj;", name = "b",
+    parameterTypes = listOf("Landroid/content/Context;"), returnType = "Z",
+)
+private val ROUNDED_STYLE_RESOLVER_1884 = GboardMethodTarget(
+    classType = "Lrry;", name = "b",
+    parameterTypes = listOf("Ljava/lang/String;", "Ljava/util/List;"),
+    returnType = "Ljava/util/List;",
+)
+private val ROUNDED_RADII_CONSTRUCTOR_1884 = GboardMethodTarget(
+    classType = "Lrut;", name = "<init>",
+    parameterTypes = listOf("F", "F", "F", "F"), returnType = "V",
+)
+private val ROUNDED_WRAPPER_SIMPLE_CONSTRUCTOR_1884 = GboardMethodTarget(
+    classType = "Lrtt;", name = "<init>",
+    parameterTypes = listOf("Lrut;"), returnType = "V",
+)
+private val ROUNDED_WRAPPER_PARAMETERIZED_CONSTRUCTOR_1884 = GboardMethodTarget(
+    classType = "Lrtt;", name = "<init>",
+    parameterTypes = listOf("Lrut;", "F", "F"), returnType = "V",
+)
+private val ROUNDED_RADII_VALUES_FIELD_1884 = GboardFieldTarget(
+    classType = "Lrut;", name = "a", type = "[F",
+)
+private val ROUNDED_WRAPPER_RADII_FIELD_1884 = GboardFieldTarget(
+    classType = "Lrtt;", name = "a", type = "Lrut;",
+)
+private val ROUNDED_WRAPPER_FIRST_FIELD_1884 = GboardFieldTarget(
+    classType = "Lrtt;", name = "b", type = "Ljava/lang/Float;",
+)
+private val ROUNDED_WRAPPER_SECOND_FIELD_1884 = GboardFieldTarget(
+    classType = "Lrtt;", name = "c", type = "Ljava/lang/Float;",
+)
