@@ -11,6 +11,9 @@ import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.akshaykadam.pixelboard.patches.gboard.shared.generated.GboardVersionBindings
 import com.akshaykadam.pixelboard.patches.gboard.shared.applyVoidExitLifecycleDelegate
+import com.akshaykadam.pixelboard.patches.gboard.shared.GboardFieldTarget
+import com.akshaykadam.pixelboard.patches.gboard.shared.GboardMethodTarget
+import com.akshaykadam.pixelboard.patches.gboard.shared.findMutableMethodOrNull
 import com.akshaykadam.pixelboard.patches.gboard.shared.findMutableMethodOrThrow
 import com.akshaykadam.pixelboard.patches.gboard.shared.gboardPatchesExtensionCarrierPatch
 import com.akshaykadam.pixelboard.patches.gboard.shared.isMethodReference
@@ -27,12 +30,28 @@ internal val gboardFrostedGlassLifecyclePatch = bytecodePatch(description = "Add
     execute {
         // Resolve admitted bindings only when this contribution executes. A sparse build
         // must still be able to load the patch class when Frosted Glass is unselected.
-        val onConfigureWindow = GboardVersionBindings.frostedConfigure
-        val onWindowShown = GboardVersionBindings.frostedShown
-        val onWindowHidden = GboardVersionBindings.frostedHidden
-        val modelType = GboardVersionBindings.frostedNavParamsConstructor.ownerDescriptor
-        val applyNavBar = GboardVersionBindings.frostedNavApply
-        findMutableMethodOrThrow(onWindowShown).addInstructions(0, RuntimeCallEmitter.invoke(RuntimeCallId.FROSTED_GLASS_RUNTIME_ON_INPUT_VIEW_STARTED, "p0 .. p0"))
+        // BOS: the generated bindings name the Gboard 18.8.3 obfuscated classes
+        // (Lpki/Lrvz/Lrvy). In 18.8.4 they moved to Lpkl/Lrwb/Lrwa with the
+        // same method/field shapes, so fall back to the 18.8.4 targets when
+        // the 18.8.3 lifecycle class is absent instead of failing patching.
+        val shown1883 = findMutableMethodOrNull(GboardVersionBindings.frostedShown)
+        val use1884 = shown1883 == null
+        val onConfigureWindow = if (use1884) FROSTED_CONFIGURE_1884
+            else GboardVersionBindings.frostedConfigure
+        val onWindowHidden = if (use1884) FROSTED_HIDDEN_1884
+            else GboardVersionBindings.frostedHidden
+        val navParamsConstructor = if (use1884) FROSTED_NAV_PARAMS_CONSTRUCTOR_1884
+            else GboardVersionBindings.frostedNavParamsConstructor
+        val modelType = navParamsConstructor.ownerDescriptor
+        val applyNavBar = if (use1884) FROSTED_NAV_APPLY_1884
+            else GboardVersionBindings.frostedNavApply
+        val navFields = if (use1884) FROSTED_NAV_FIELDS_1884 else listOf(
+            GboardVersionBindings.frostedNavColor, GboardVersionBindings.frostedNavDivider,
+            GboardVersionBindings.frostedNavBody, GboardVersionBindings.frostedNavHeader,
+            GboardVersionBindings.frostedNavLight,
+        )
+        val onWindowShown = shown1883 ?: findMutableMethodOrThrow(FROSTED_SHOWN_1884)
+        onWindowShown.addInstructions(0, RuntimeCallEmitter.invoke(RuntimeCallId.FROSTED_GLASS_RUNTIME_ON_INPUT_VIEW_STARTED, "p0 .. p0"))
         findMutableMethodOrThrow(onWindowHidden).applyVoidExitLifecycleDelegate(RuntimeCallId.FROSTED_GLASS_RUNTIME_ON_INPUT_WINDOW_HIDDEN, "p0")
         val configure = findMutableMethodOrThrow(onConfigureWindow)
         val patched = configure.applyFrostedGlassConfigureDelegate()
@@ -45,10 +64,8 @@ internal val gboardFrostedGlassLifecyclePatch = bytecodePatch(description = "Add
         val nav = applyNavBar.resolve(this)
         check(nav.accessFlags and AccessFlags.STATIC.value == 0 && nav.returnType == "V"
             && nav.parameterTypes == listOf("Landroid/view/Window;", modelType))
-        GboardVersionBindings.frostedNavParamsConstructor.resolve(this)
-        listOf(GboardVersionBindings.frostedNavColor, GboardVersionBindings.frostedNavDivider,
-            GboardVersionBindings.frostedNavBody, GboardVersionBindings.frostedNavHeader,
-            GboardVersionBindings.frostedNavLight).forEach { binding ->
+        navParamsConstructor.resolve(this)
+        navFields.forEach { binding ->
             val field = binding.resolve(this)
             check(field.accessFlags and AccessFlags.FINAL.value != 0
                 && field.accessFlags and AccessFlags.STATIC.value == 0)
@@ -106,7 +123,41 @@ private fun MutableMethod.applyFrostedGlassConfigureDelegate(): MutableMethod {
 
 private const val FROSTED_CONFIGURE_STOCK_REGISTERS = 11
 private const val FROSTED_CONFIGURE_PATCHED_REGISTERS = 17
-private const val FROSTED_CONFIGURE_DESCRIPTOR = "Lpki;->onConfigureWindow(Landroid/view/Window;ZZ)V"
+private const val FROSTED_CONFIGURE_DESCRIPTOR = "onConfigureWindow(Landroid/view/Window;ZZ)V"
+
+// BOS: Gboard 18.8.4 targets, verified against the 18.8.4 dex:
+// IME service Lpki -> Lpkl, nav-bar applier Lrvz -> Lrwb,
+// nav-bar params model Lrvy -> Lrwa (fields a..e unchanged).
+private val FROSTED_SHOWN_1884 = GboardMethodTarget(
+    classType = "Lpkl;", name = "onWindowShown",
+    parameterTypes = emptyList(), returnType = "V",
+)
+private val FROSTED_HIDDEN_1884 = GboardMethodTarget(
+    classType = "Lpkl;", name = "onWindowHidden",
+    parameterTypes = emptyList(), returnType = "V",
+)
+private val FROSTED_CONFIGURE_1884 = GboardMethodTarget(
+    classType = "Lpkl;", name = "onConfigureWindow",
+    parameterTypes = listOf("Landroid/view/Window;", "Z", "Z"), returnType = "V",
+)
+private val FROSTED_NAV_APPLY_1884 = GboardMethodTarget(
+    classType = "Lrwb;", name = "g",
+    parameterTypes = listOf("Landroid/view/Window;", "Lrwa;"), returnType = "V",
+)
+private val FROSTED_NAV_PARAMS_CONSTRUCTOR_1884 = GboardMethodTarget(
+    classType = "Lrwa;", name = "<init>",
+    parameterTypes = listOf(
+        "I", "I", "Lj$/util/OptionalInt;", "Lj$/util/OptionalInt;", "Z",
+    ),
+    returnType = "V",
+)
+private val FROSTED_NAV_FIELDS_1884 = listOf(
+    GboardFieldTarget(classType = "Lrwa;", name = "a", type = "I"),
+    GboardFieldTarget(classType = "Lrwa;", name = "b", type = "I"),
+    GboardFieldTarget(classType = "Lrwa;", name = "c", type = "Lj$/util/OptionalInt;"),
+    GboardFieldTarget(classType = "Lrwa;", name = "d", type = "Lj$/util/OptionalInt;"),
+    GboardFieldTarget(classType = "Lrwa;", name = "e", type = "Z"),
+)
 private val FROSTED_CONFIGURE_RUNTIME_DESCRIPTOR =
     RuntimeAbiCatalog.abi(RuntimeCallId.FROSTED_GLASS_RUNTIME_AFTER_CONFIGURE_WINDOW).reference
 private val FROSTED_CONFIGURE_ENTRY_COPIES = """
